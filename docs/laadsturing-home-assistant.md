@@ -1,0 +1,100 @@
+# Laadsturing via Home Assistant (Zaptec)
+
+Deze fork kan een **Zaptec**-laadpaal aansturen via **Home Assistant**, in plaats van een laadplan in te stellen bij
+een Zonneplan-laadpaal. Dit staat aan zodra `HA_URL` en `HA_TOKEN` zijn ingevuld. Zonder die twee doet de app wat het
+origineel doet.
+
+## Wat het doet
+
+Elke minuut leest de app uit Home Assistant:
+
+- de Zaptec: opladermodus, laadvermogen, energie van deze sessie, en de ID's van lader en installatie;
+- de P1-meter: vermogen van het net en terug naar het net;
+- de Kia: accupercentage;
+- Solcast: verwachte opbrengst voor de rest van vandaag en voor morgen.
+
+Daarna zet hij de beschikbare stroom van de Zaptec-installatie met `zaptec.limit_current`. Met 0 A pauzeert de lader.
+Wacht de lader op autorisatie (`connected_requesting`) terwijl er geladen moet worden, dan roept de app
+`zaptec.authorize_charging` aan. Wordt de auto losgekoppeld, dan krijgt de lader weer de volle stroom, zodat hij ook
+zonder de app werkt.
+
+### Auto's
+
+| Auto | Accu | Minimum | Doel |
+|---|---|---|---|
+| Twingo | 22 kWh | 8 A | altijd 100%. Er is geen accupercentage, dus de app rekent met een lege accu, en de auto stopt zelf als hij vol is |
+| Kia Niro | 64,8 kWh | 6 A | percentage met een schuif (standaard 80%). De app stopt zodra `sensor.niro_ev_battery_level` het doel haalt |
+
+### Modi
+
+- **Rustig op zon**: de app middelt het overschot over 5 minuten. Daarbij telt het vermogen dat de auto nu trekt mee.
+  - Minder dan 1,5 kW over: pauze.
+  - Tussen 1,5 kW en het minimum van de auto: laden op het minimum (6 of 8 A). Het net vult aan.
+  - Meer over dan het minimum (4,1 kW bij 6 A, 5,5 kW bij 8 A op 3 fasen): de stroom gaat mee omhoog, tot 13 A.
+
+  De stroom verandert hoogstens eens per 15 minuten, want Zaptec raadt niet vaker aan. Een Zaptec Go van de eerste
+  generatie kan niet naar 1 fase schakelen, dus het minimum is altijd 3 × 230 V × 6 A. De optie is niet te kiezen
+  als Solcast voor de rest van vandaag én voor morgen minder dan 1,5 kWh voorspelt. Staat de modus al aan, dan laadt
+  de app in dat geval de goedkoopste kwartieren.
+- **Goedkoopst**: de app rekent uit hoeveel kWh er nodig is en kiest de goedkoopste kwartieren tot de "klaar om"-tijd
+  (standaard 06:00). De prijzen komen van Zonneplan, dus koppel in Instellingen het Zonneplan-account. Een laadpaal
+  van Zonneplan is daarvoor niet nodig. Zonder prijzen laadt de app direct.
+- **Direct**: direct op 13 A.
+- **Uit**: de app laat de lader met rust, behalve dat hij de volle stroom terugzet.
+
+Bij het insteken krijgt elke telefoon een melding met de auto en de modus van de vorige keer. Tik erop om iets te
+wijzigen.
+
+## Instellingen
+
+Verplicht:
+
+| Variabele | Voorbeeld |
+|---|---|
+| `HA_URL` | `http://192.168.2.46:8123` |
+| `HA_TOKEN` | lang geldig toegangstoken uit je HA-profiel (Beveiliging) |
+
+Optioneel, met de standaardwaarden:
+
+| Variabele | Standaard |
+|---|---|
+| `HA_ENTITY_CHARGER` | `binary_sensor.zaptec_lader_charger` (attributen `id` en `installation_id`) |
+| `HA_ENTITY_CHARGER_MODE` | `sensor.zaptec_lader_opladermodus` |
+| `HA_ENTITY_CHARGE_POWER` | `sensor.zaptec_lader_laadvermogen` (W) |
+| `HA_ENTITY_SESSION_ENERGY` | `sensor.zaptec_lader_totale_laadsessie` (kWh) |
+| `HA_ENTITY_GRID_IMPORT` | `sensor.electricity_meter_energieverbruik` (kW) |
+| `HA_ENTITY_GRID_EXPORT` | `sensor.electricity_meter_energieproductie` (kW) |
+| `HA_ENTITY_FORECAST_TODAY` | `sensor.solcast_pv_forecast_resterende_voorspelling_vandaag` (kWh) |
+| `HA_ENTITY_FORECAST_TOMORROW` | `sensor.solcast_pv_forecast_voorspelling_morgen` (kWh) |
+| `KIA_SOC_ENTITY` | `sensor.niro_ev_battery_level` |
+| `CHARGER_MAX_CURRENT` | `13` |
+| `CHARGER_PHASES` / `GRID_VOLTAGE` | `3` / `230` |
+| `CHARGE_EFFICIENCY` | `0.9` |
+| `SOLAR_START_W` | `1500` |
+| `SOLAR_MIN_FORECAST_KWH` | `1.5` |
+| `SOLAR_UPDATE_MINUTES` | `15` |
+| `DEFAULT_READY_TIME` | `06:00` |
+| `KIA_DEFAULT_TARGET` | `80` |
+| `TWINGO_BATTERY_KWH` / `TWINGO_MIN_CURRENT` / `TWINGO_NAME` | `22` / `8` / `Twingo` |
+| `KIA_BATTERY_KWH` / `KIA_MIN_CURRENT` / `KIA_NAME` | `64.8` / `6` / `Kia Niro` |
+
+**Ontwikkelen naast de echte installatie:** zet `POLLING_ENABLED=false`. De app leest Home Assistant dan wel uit,
+maar verandert nooit iets aan de lader. In de log staat dan "dry run: would set … A".
+
+**Let op:** zet in Home Assistant automatiseringen uit die zelf de stroom van de Zaptec zetten, zoals "Zaptec lader
+naar 13A". Anders werken ze tegen de app in.
+
+## Op de Pi
+
+Zie [`deploy/pi-homeassistant`](../deploy/pi-homeassistant): het image wordt op de Pi gebouwd uit deze checkout en
+luistert op `127.0.0.1:8081`, achter de bestaande Cloudflare Tunnel.
+
+```bash
+git clone https://github.com/bas-010101/zonneplan-charger-app.git ~/laadapp
+cd ~/laadapp/deploy/pi-homeassistant
+cp .env.example .env   # vul HOUSEHOLD_API_KEY en HA_TOKEN in
+mkdir -p data
+docker compose up -d --build
+```
+
+Bijwerken: `git pull && docker compose up -d --build`.

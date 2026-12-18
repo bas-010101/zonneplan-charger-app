@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, Calendar, Clock } from 'lucide-react';
-import { createAdjustment, deleteAdjustment } from '../services/api-client';
+import { LaadView, createAdjustment, deleteAdjustment, getLaden } from '../services/api-client';
+import LadenPanel from '../components/LadenPanel';
 import { useHouseholdData } from '../data/HouseholdDataProvider';
 import { usePlanAction } from '../data/use-plan-action';
 import { homeView } from '../view/home-view';
@@ -77,6 +78,25 @@ export default function HomePage() {
   const { busy, message, run } = usePlanAction();
   const [sheetOpen, setSheetOpen] = useState(false);
   const view = homeView(plan, link);
+  const laden = useLaden();
+
+  // Laadsturing via Home Assistant: its own home screen instead of the Zonneplan charge plans
+  if (laden.view === undefined) {
+    return (
+      <div className="max-w-md mx-auto px-4 py-5 space-y-4">
+        <LoadingCard />
+      </div>
+    );
+  }
+  if (laden.view) {
+    return (
+      <div className="max-w-md mx-auto px-4 py-5 space-y-4">
+        <h1 className="sr-only">Laden</h1>
+        <PushOffBanner />
+        <LadenPanel view={laden.view} onChange={laden.set} />
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-md mx-auto px-4 py-5 space-y-4">
@@ -136,4 +156,46 @@ export default function HomePage() {
       <MomentSheet open={sheetOpen} onClose={() => setSheetOpen(false)} onSaved={setPlan} />
     </div>
   );
+}
+
+/** How often the laadsturing status is fetched again while the screen is open */
+const LADEN_REFRESH_MS = 30_000;
+
+/**
+ * The laadsturing view: undefined while loading, null when the instance has none (original screens),
+ * refreshed every 30 s while visible, on return to the app and on every push message.
+ */
+function useLaden() {
+  const [view, setView] = useState<LaadView | null | undefined>(undefined);
+  const load = useCallback(async () => {
+    try {
+      const res = await getLaden();
+      if (res.success && res.data) setView(res.data.enabled ? (res.data as LaadView) : null);
+      else setView((current) => (current === undefined ? null : current));
+    } catch {
+      setView((current) => (current === undefined ? null : current));
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') load();
+    }, LADEN_REFRESH_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') load();
+    };
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'push') load();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    navigator.serviceWorker?.addEventListener('message', onMessage);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      navigator.serviceWorker?.removeEventListener('message', onMessage);
+    };
+  }, [load]);
+
+  return { view, set: setView as (view: LaadView) => void };
 }

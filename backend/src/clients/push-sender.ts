@@ -64,6 +64,14 @@ export class PushSender {
     return { successCount, failureCount, gone };
   }
 
+  /** Payload with a free text, for the laadsturing; opens the home screen */
+  static createTextPayload(householdId: string, event: string, title: string, body: string): PushNotificationPayload {
+    return {
+      notification: { title, body },
+      data: { event, timestamp: new Date().toISOString(), householdId, notificationId: `${event}-${Date.now()}`, deepLink: '/' }
+    };
+  }
+
   /** Payload for a charge-plan outcome (spec 002 contracts/fcm-payload.json, spec 002 US4) */
   static createPlanPayload(householdId: string, event: PlanNotificationEvent, details: PlanNotificationDetails = {}): PushNotificationPayload {
     const { title, body } = planNotificationText(event, details);

@@ -244,3 +244,51 @@ export function resetSavings(): Promise<ApiResponse<SavingsView>> {
     body: JSON.stringify({ deviceId: getDeviceId() })
   });
 }
+
+export type LaadModus = 'zon' | 'goedkoop' | 'direct' | 'uit';
+export type CarId = 'twingo' | 'kia';
+
+export interface LaadSlot {
+  start: string;
+  end: string;
+  price: number;
+}
+
+/** Laadsturing via Home Assistant (GET /api/laden); `enabled: false` on an instance without it */
+export interface LaadView {
+  enabled: true;
+  cars: { id: CarId; name: string; alwaysFull: boolean; batteryKwh: number }[];
+  car: CarId;
+  mode: LaadModus;
+  kiaTargetPct: number;
+  readyTime: string;
+  connected: boolean;
+  sessionStartedAt: string | null;
+  readings: {
+    chargerMode: string | null;
+    chargePowerW: number | null;
+    sessionEnergyWh: number | null;
+    gridImportW: number | null;
+    gridExportW: number | null;
+    socPct: number | null;
+    forecastTodayWh?: number | null;
+    forecastTomorrowWh?: number | null;
+  } | null;
+  currentA: number | null;
+  maxCurrentA: number;
+  reason: string | null;
+  plannedSlots: LaadSlot[];
+  neededKwh: number | null;
+  solarAvailable: boolean;
+  done: boolean;
+  lastCheckedAt: string | null;
+  lastError: string | null;
+}
+
+export function getLaden(): Promise<ApiResponse<LaadView | { enabled: false }>> {
+  return request('/api/laden');
+}
+
+export function putLaden(choice: { car?: CarId; mode?: LaadModus; kiaTargetPct?: number; readyTime?: string }): Promise<ApiResponse<LaadView>> {
+  return request('/api/laden', { method: 'PUT', body: JSON.stringify({ deviceId: getDeviceId(), ...choice }) });
+}

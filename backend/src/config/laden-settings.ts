@@ -1,0 +1,136 @@
+/**
+ * Settings for steering a Zaptec charger through Home Assistant ("laadsturing").
+ * Turned on by setting HA_URL and HA_TOKEN; without them the instance keeps the original Zonneplan behaviour.
+ * The defaults are the entity ids of the household this fork was made for; every one can be overridden.
+ */
+
+export type CarId = 'twingo' | 'kia';
+
+export interface CarConfig {
+  id: CarId;
+  name: string;
+  /** Usable battery capacity */
+  batteryWh: number;
+  /** Lowest current per phase the car accepts */
+  minCurrentA: number;
+  /** HA sensor with the state of charge in %, when the car reports one */
+  socEntity?: string;
+  /** The car always charges to full; no percentage to choose */
+  alwaysFull: boolean;
+}
+
+export interface LadenSettings {
+  haUrl: string;
+  haToken: string;
+  entities: {
+    /** binary_sensor with the attributes `id` (charger) and `installation_id` */
+    chargerInfo: string;
+    /** sensor: disconnected / connected_requesting / connected_charging / connected_finished */
+    chargerMode: string;
+    /** sensor in W */
+    chargePower: string;
+    /** sensor in kWh: energy of the running session */
+    sessionEnergy: string;
+    /** sensor in kW: power taken from the grid */
+    gridImport: string;
+    /** sensor in kW: power fed back to the grid */
+    gridExport: string;
+    /** sensor in kWh: solar forecast for the rest of today (Solcast) */
+    forecastToday: string;
+    /** sensor in kWh: solar forecast for tomorrow (Solcast) */
+    forecastTomorrow: string;
+  };
+  /** The solar mode is only offered when the rest of today or tomorrow is forecast to give at least this much */
+  solarMinForecastWh: number;
+  /** Highest current per phase the charger may deliver */
+  maxCurrentA: number;
+  /** Number of phases the charger always uses (a Zaptec Go 1 cannot switch to one phase) */
+  phases: number;
+  /** Volts per phase, for current ↔ power */
+  voltage: number;
+  /** Share of the energy from the wall that ends up in the battery */
+  efficiency: number;
+  /** Solar mode starts once at least this much surplus is available, topping up the minimum current from the grid */
+  solarStartW: number;
+  /** Least time between two current changes in solar mode (Zaptec advises 15 minutes) */
+  solarUpdateMs: number;
+  /** "HH:mm" the car must be ready by in the cheapest mode, unless the household picks another time */
+  defaultReadyTime: string;
+  /** Default share for the Kia */
+  defaultKiaTargetPct: number;
+  cars: CarConfig[];
+}
+
+const READY_TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+export function isReadyTime(value: unknown): value is string {
+  return typeof value === 'string' && READY_TIME.test(value);
+}
+
+/** Parse the laadsturing settings; null when HA_URL and HA_TOKEN are both absent */
+export function loadLadenSettings(env: NodeJS.ProcessEnv): { laden: LadenSettings | null; errors: string[] } {
+  const errors: string[] = [];
+  const value = (name: string) => (env[name] ?? '').trim() || undefined;
+  const number = (name: string, fallback: number, min: number, max: number) => {
+    const raw = value(name);
+    if (raw === undefined) return fallback;
+    const parsed = Number(raw.replace(',', '.'));
+    if (!Number.isFinite(parsed) || parsed < min || parsed > max) {
+      errors.push(`[config] ${name} must be a number between ${min} and ${max}, got "${raw}"`);
+      return fallback;
+    }
+    return parsed;
+  };
+
+  const haUrl = value('HA_URL')?.replace(/\/+$/, '');
+  const haToken = value('HA_TOKEN');
+  if (!haUrl && !haToken) return { laden: null, errors };
+  if (!haUrl) errors.push('[config] HA_TOKEN is set but HA_URL is missing, e.g. http://192.168.2.46:8123');
+  if (!haToken) errors.push('[config] HA_URL is set but HA_TOKEN is missing: create a long-lived access token in your HA profile');
+  if (haUrl && !/^https?:\/\/[^/]+/.test(haUrl)) errors.push(`[config] HA_URL must start with http:// or https://, got "${haUrl}"`);
+
+  const defaultReadyTime = value('DEFAULT_READY_TIME') ?? '06:00';
+  if (!isReadyTime(defaultReadyTime)) errors.push(`[config] DEFAULT_READY_TIME must be HH:mm, got "${defaultReadyTime}"`);
+
+  const laden: LadenSettings = {
+    haUrl: haUrl ?? '',
+    haToken: haToken ?? '',
+    entities: {
+      chargerInfo: value('HA_ENTITY_CHARGER') ?? 'binary_sensor.zaptec_lader_charger',
+      chargerMode: value('HA_ENTITY_CHARGER_MODE') ?? 'sensor.zaptec_lader_opladermodus',
+      chargePower: value('HA_ENTITY_CHARGE_POWER') ?? 'sensor.zaptec_lader_laadvermogen',
+      sessionEnergy: value('HA_ENTITY_SESSION_ENERGY') ?? 'sensor.zaptec_lader_totale_laadsessie',
+      gridImport: value('HA_ENTITY_GRID_IMPORT') ?? 'sensor.electricity_meter_energieverbruik',
+      gridExport: value('HA_ENTITY_GRID_EXPORT') ?? 'sensor.electricity_meter_energieproductie',
+      forecastToday: value('HA_ENTITY_FORECAST_TODAY') ?? 'sensor.solcast_pv_forecast_resterende_voorspelling_vandaag',
+      forecastTomorrow: value('HA_ENTITY_FORECAST_TOMORROW') ?? 'sensor.solcast_pv_forecast_voorspelling_morgen'
+    },
+    solarMinForecastWh: number('SOLAR_MIN_FORECAST_KWH', 1.5, 0, 200) * 1000,
+    maxCurrentA: number('CHARGER_MAX_CURRENT', 13, 6, 32),
+    phases: number('CHARGER_PHASES', 3, 1, 3),
+    voltage: number('GRID_VOLTAGE', 230, 200, 250),
+    efficiency: number('CHARGE_EFFICIENCY', 0.9, 0.5, 1),
+    solarStartW: number('SOLAR_START_W', 1500, 0, 20000),
+    solarUpdateMs: number('SOLAR_UPDATE_MINUTES', 15, 1, 120) * 60_000,
+    defaultReadyTime: isReadyTime(defaultReadyTime) ? defaultReadyTime : '06:00',
+    defaultKiaTargetPct: number('KIA_DEFAULT_TARGET', 80, 10, 100),
+    cars: [
+      {
+        id: 'twingo',
+        name: value('TWINGO_NAME') ?? 'Twingo',
+        batteryWh: number('TWINGO_BATTERY_KWH', 22, 5, 200) * 1000,
+        minCurrentA: number('TWINGO_MIN_CURRENT', 8, 6, 16),
+        alwaysFull: true
+      },
+      {
+        id: 'kia',
+        name: value('KIA_NAME') ?? 'Kia Niro',
+        batteryWh: number('KIA_BATTERY_KWH', 64.8, 5, 200) * 1000,
+        minCurrentA: number('KIA_MIN_CURRENT', 6, 6, 16),
+        socEntity: value('KIA_SOC_ENTITY') ?? 'sensor.niro_ev_battery_level',
+        alwaysFull: false
+      }
+    ]
+  };
+  return { laden, errors };
+}

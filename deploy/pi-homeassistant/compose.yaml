@@ -1,0 +1,15 @@
+# Laadsturing via Home Assistant (Zaptec + P1 + Solcast + auto's), gebouwd uit deze checkout.
+# HTTPS loopt via een Cloudflare Tunnel die al op de Pi draait (ingress naar http://127.0.0.1:8081).
+# Gebruik: cp .env.example .env, vul in, mkdir data, dan: docker compose up -d --build
+services:
+  app:
+    build: ../..
+    image: zonneplan-charger:ha
+    env_file: .env
+    environment:
+      TRUST_PROXY: "true"
+    ports:
+      - "127.0.0.1:8081:8080"
+    volumes:
+      - ./data:/data
+    restart: unless-stopped

@@ -82,6 +82,7 @@ export class ZonneplanLinkService {
 
     const chargePoint = pickSelection(chargePoints, (c) => c.chargePointUuid, previous?.chargePointUuid ?? null);
     const vehicle = pickSelection(vehicles, (v) => v.vehicleUuid, previous?.vehicleUuid ?? null);
+    const priceConnectionUuid = chargePoint?.connectionUuid ?? (await this.discoverPriceConnection(tokens.accessToken));
 
     const link: ZonneplanLink = {
       status: 'linked',
@@ -92,6 +93,7 @@ export class ZonneplanLinkService {
       chargePoints,
       vehicles,
       connectionUuid: chargePoint?.connectionUuid ?? null,
+      priceConnectionUuid,
       chargePointUuid: chargePoint?.chargePointUuid ?? null,
       vehicleUuid: vehicle?.vehicleUuid ?? null,
       linkedAt: now.toISOString(),
@@ -199,6 +201,7 @@ export class ZonneplanLinkService {
     const updated: ZonneplanLink = {
       ...link,
       connectionUuid: chargePoint?.connectionUuid ?? null,
+      priceConnectionUuid: chargePoint?.connectionUuid ?? link.priceConnectionUuid,
       chargePointUuid: chargePoint?.chargePointUuid ?? null,
       vehicleUuid
     };
@@ -223,6 +226,17 @@ export class ZonneplanLinkService {
       carConnected: link && session?.lastCheckedAt ? session.connected : null,
       lastCheckedAt: link ? session?.lastCheckedAt ?? null : null
     };
+  }
+
+  /** The connection with an electricity contract (else the first); failure here must not block the login */
+  private async discoverPriceConnection(accessToken: string): Promise<string | null> {
+    try {
+      const connections = await this.zonneplan.listConnections(accessToken);
+      const electricity = connections.find((c) => c.contractTypes.some((t) => /electric|elektr|p1/i.test(t)));
+      return (electricity ?? connections[0])?.uuid ?? null;
+    } catch {
+      return null;
+    }
   }
 
   /** Vehicles come with the charger data; failure here must not block the login */

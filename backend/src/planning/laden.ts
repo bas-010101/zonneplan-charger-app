@@ -1,0 +1,128 @@
+import { DateTime } from 'luxon';
+import { CarConfig } from '../config/laden-settings';
+import { ZONE } from './local-time';
+
+/**
+ * Pure decisions of the laadsturing: how much energy a car still needs, which quarters are the cheapest
+ * before the ready time, and which current follows the solar surplus. No I/O here, so it is easy to test.
+ */
+
+/** zon: follow the solar surplus · goedkoop: cheapest quarters before the ready time · direct: full power now · uit: leave the charger alone */
+export type LaadModus = 'zon' | 'goedkoop' | 'direct' | 'uit';
+
+export const LAAD_MODI: LaadModus[] = ['zon', 'goedkoop', 'direct', 'uit'];
+
+export interface PriceSlot {
+  /** ISO UTC */
+  start: string;
+  /** ISO UTC */
+  end: string;
+  /** Any unit; only the order matters for choosing */
+  price: number;
+}
+
+export interface ElectricalSetup {
+  phases: number;
+  voltage: number;
+  maxCurrentA: number;
+}
+
+/** Power at a current on every phase */
+export function powerAt(currentA: number, setup: Pick<ElectricalSetup, 'phases' | 'voltage'>): number {
+  return currentA * setup.phases * setup.voltage;
+}
+
+/** Next instant (after now) at which the Dutch wall clock shows readyTime "HH:mm" */
+export function nextReadyTime(readyTime: string, now: Date): Date {
+  const [hour, minute] = readyTime.split(':').map(Number);
+  let candidate = DateTime.fromJSDate(now, { zone: ZONE }).set({ hour, minute, second: 0, millisecond: 0 });
+  if (candidate.toMillis() <= now.getTime()) candidate = candidate.plus({ days: 1 }).set({ hour, minute });
+  return candidate.toJSDate();
+}
+
+/**
+ * Energy still to take from the wall. With a known state of charge: what is missing to the target.
+ * Without one (Twingo): a full battery minus what this session already delivered, so the plan is
+ * never too short; the car stops by itself when it is full.
+ */
+export function energyNeededWh(
+  car: CarConfig,
+  targetPct: number,
+  socPct: number | null,
+  sessionEnergyWh: number,
+  efficiency: number
+): number {
+  const target = car.alwaysFull ? 100 : targetPct;
+  if (socPct !== null && !car.alwaysFull) {
+    return Math.max(0, Math.round(((target - socPct) / 100) * car.batteryWh / efficiency));
+  }
+  return Math.max(0, Math.round(((target / 100) * car.batteryWh) / efficiency - sessionEnergyWh));
+}
+
+/** True once a car with a known state of charge has reached its target */
+export function targetReached(car: CarConfig, targetPct: number, socPct: number | null): boolean {
+  return !car.alwaysFull && socPct !== null && socPct >= targetPct;
+}
+
+/**
+ * The cheapest quarters between now and the deadline that together deliver neededWh at powerW.
+ * A quarter that has already started, or runs past the deadline, counts for the part that is left.
+ * Equal prices: the earlier quarter wins. Returned in time order.
+ */
+export function pickCheapestSlots(prices: PriceSlot[], now: Date, deadline: Date, neededWh: number, powerW: number): PriceSlot[] {
+  if (neededWh <= 0 || powerW <= 0) return [];
+  const usable = prices
+    .map((slot) => {
+      const from = Math.max(Date.parse(slot.start), now.getTime());
+      const to = Math.min(Date.parse(slot.end), deadline.getTime());
+      return { slot, energyWh: to > from ? (powerW * (to - from)) / 3_600_000 : 0 };
+    })
+    .filter((s) => s.energyWh > 0)
+    .sort((a, b) => a.slot.price - b.slot.price || Date.parse(a.slot.start) - Date.parse(b.slot.start));
+
+  const chosen: PriceSlot[] = [];
+  let planned = 0;
+  for (const { slot, energyWh } of usable) {
+    if (planned >= neededWh) break;
+    chosen.push(slot);
+    planned += energyWh;
+  }
+  return chosen.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+}
+
+/** True when the instant falls inside one of the slots */
+export function inSlots(slots: PriceSlot[], now: Date): boolean {
+  const t = now.getTime();
+  return slots.some((slot) => Date.parse(slot.start) <= t && t < Date.parse(slot.end));
+}
+
+/**
+ * Current for the solar mode. availableW is the power the car may use: the surplus at the meter plus what the
+ * car draws now. Enough for the car's minimum: follow it (up to the maximum). Less, but at least startW:
+ * charge at the minimum and let the grid top up. Below that: pause (0).
+ */
+export function solarCurrent(availableW: number, minCurrentA: number, startW: number, setup: ElectricalSetup): number {
+  const perAmp = setup.phases * setup.voltage;
+  const affordable = Math.floor(availableW / perAmp);
+  if (affordable >= minCurrentA) return Math.min(affordable, setup.maxCurrentA);
+  return availableW >= startW ? minCurrentA : 0;
+}
+
+/** Surplus the car may use: what goes back to the grid, minus what is taken from it, plus what the car draws now */
+export function availableForCar(gridExportW: number | null, gridImportW: number | null, chargePowerW: number | null): number | null {
+  if (gridExportW === null && gridImportW === null) return null;
+  return (gridExportW ?? 0) - (gridImportW ?? 0) + Math.max(0, chargePowerW ?? 0);
+}
+
+export interface Decision {
+  /** Current per phase to allow; 0 pauses */
+  currentA: number;
+  /** Dutch explanation for the home screen */
+  reason: string;
+}
+
+/** Enough sun forecast (rest of today or tomorrow) to offer the solar mode; unknown forecasts do not hide it */
+export function solarWorthIt(forecastTodayWh: number | null | undefined, forecastTomorrowWh: number | null | undefined, minWh: number): boolean {
+  const known = [forecastTodayWh, forecastTomorrowWh].filter((v): v is number => typeof v === 'number');
+  return known.length === 0 || Math.max(...known) >= minWh;
+}

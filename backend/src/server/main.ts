@@ -7,6 +7,7 @@ import { initDependencies } from '../config/dependencies';
 import { loadOrCreateVapidKeys } from '../config/vapid';
 import { consoleContext } from '../http/types';
 import { pollOnce } from '../jobs/poll';
+import { ladenOnce } from '../jobs/laden';
 import { createApp } from './app';
 import { startScheduler } from './scheduler';
 
@@ -41,7 +42,12 @@ async function main(): Promise<void> {
     console.log(`[server] listening on :${settings.port}, data in ${settings.dataDir}`);
   });
   let stopScheduler = () => {};
-  if (settings.pollingEnabled) {
+  if (settings.laden) {
+    // Laadsturing via Home Assistant: every minute, instead of the Zonneplan charge plans.
+    // With POLLING_ENABLED=false it only reads (dry run), so a laptop next to the Pi never touches the charger.
+    console.log(`[server] laadsturing via Home Assistant at ${settings.laden.haUrl}${settings.pollingEnabled ? '' : ' (dry run: the charger is never changed)'}`);
+    stopScheduler = startScheduler({ pollOnce: () => ladenOnce(consoleContext()), buildTime: settings.buildTime, intervalMs: 60_000 });
+  } else if (settings.pollingEnabled) {
     stopScheduler = startScheduler({ pollOnce: () => pollOnce(consoleContext()), buildTime: settings.buildTime });
   } else {
     console.log('[server] polling is off (POLLING_ENABLED=false): no Zonneplan polls, no automatic plans');

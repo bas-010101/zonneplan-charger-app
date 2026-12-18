@@ -1,0 +1,95 @@
+import { StoredEntity } from '../clients/entity-store';
+import { CarId } from '../config/laden-settings';
+import { LaadModus, PriceSlot } from '../planning/laden';
+
+export const LAAD_SESSIE_ROW_KEY = 'laad-sessie';
+
+/** What was read from Home Assistant in the last tick */
+export interface LaadReadings {
+  chargerMode: string | null;
+  chargePowerW: number | null;
+  sessionEnergyWh: number | null;
+  gridImportW: number | null;
+  gridExportW: number | null;
+  socPct: number | null;
+  /** Solar forecast in Wh for the rest of today and for tomorrow */
+  forecastTodayWh?: number | null;
+  forecastTomorrowWh?: number | null;
+}
+
+/**
+ * The household's choices (kept across plug-ins) plus the memory of the current plug-in session.
+ * Saved as one JSON document in the ChargerStatus table.
+ */
+export interface LaadSessie {
+  /** Choices; a new plug-in starts with the last ones */
+  car: CarId;
+  mode: LaadModus;
+  kiaTargetPct: number;
+  readyTime: string;
+
+  connected: boolean;
+  sessionStartedAt: string | null;
+  /** Cheapest mode: the chosen quarters, and how much energy they were chosen for */
+  plannedSlots: PriceSlot[];
+  plannedForWh: number | null;
+  /** Last current sent to the charger, and when */
+  lastCurrentA: number | null;
+  lastSetAt: string | null;
+  /** Recent "available for the car" values in W, to smooth passing clouds */
+  solarSamples: { at: string; w: number }[];
+  lastAuthorizeAt: string | null;
+  lastReadings: LaadReadings | null;
+  lastCheckedAt: string | null;
+  lastReason: string | null;
+  lastError: string | null;
+  /** The plug-in push message went out */
+  pluggedInNotified: boolean;
+  /** The goal of this session is met (Kia at its target, or the charger says the car is full) */
+  done: boolean;
+  /** Device that made the last change, for the push text */
+  changedByName: string | null;
+}
+
+export interface LaadSessieRow extends StoredEntity {
+  json: string;
+}
+
+export function defaultLaadSessie(defaults: { readyTime: string; kiaTargetPct: number }): LaadSessie {
+  return {
+    car: 'twingo',
+    mode: 'goedkoop',
+    kiaTargetPct: defaults.kiaTargetPct,
+    readyTime: defaults.readyTime,
+    connected: false,
+    sessionStartedAt: null,
+    plannedSlots: [],
+    plannedForWh: null,
+    lastCurrentA: null,
+    lastSetAt: null,
+    solarSamples: [],
+    lastAuthorizeAt: null,
+    lastReadings: null,
+    lastCheckedAt: null,
+    lastReason: null,
+    lastError: null,
+    pluggedInNotified: false,
+    done: false,
+    changedByName: null
+  };
+}
+
+export function toLaadSessieRow(apiKeyHash: string, sessie: LaadSessie): LaadSessieRow {
+  return { partitionKey: apiKeyHash, rowKey: LAAD_SESSIE_ROW_KEY, json: JSON.stringify(sessie) };
+}
+
+/** Row → object; fields added in later versions get their defaults */
+export function fromLaadSessieRow(row: LaadSessieRow | null, defaults: { readyTime: string; kiaTargetPct: number }): LaadSessie {
+  const base = defaultLaadSessie(defaults);
+  if (!row?.json) return base;
+  try {
+    return { ...base, ...(JSON.parse(row.json) as Partial<LaadSessie>) };
+  } catch {
+    return base;
+  }
+}

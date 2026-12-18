@@ -170,7 +170,7 @@ const ZonneplanCard = forwardRef<HTMLElement>(function ZonneplanCard(_props, ref
             </div>
           </div>
 
-          {link.chargePoints.length === 0 && <p className="text-xs text-amber-700 dark:text-amber-400">Geen laadpaal gevonden in dit account.</p>}
+          {link.chargePoints.length === 0 && <p className="text-xs text-amber-700 dark:text-amber-400">Geen Zonneplan-laadpaal in dit account. Met laadsturing via Home Assistant gebruikt de app alleen de stroomprijzen.</p>}
 
           {link.chargePoints.length > 1 && (
             <div className="space-y-1">
