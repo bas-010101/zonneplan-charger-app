@@ -61,3 +61,26 @@ export async function putLaden(req: HttpRequest, context: InvocationContext): Pr
     return { status: statusCode, jsonBody: body };
   }
 }
+
+/** POST /api/laden/actie: a choice button on a push message. No API key: the session's token from the message proves it. */
+export async function postLadenActie(req: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+  try {
+    const { laadService } = getDependencies();
+    if (!laadService) {
+      return { status: 409, jsonBody: errorResponse(ErrorCode.CONFLICT, 'Laadsturing via Home Assistant staat niet aan.') };
+    }
+    const body = (await readJsonBody(req)) as Record<string, unknown>;
+    try {
+      const sessie = await laadService.chooseByAction(body.token, body.mode);
+      return { status: 200, jsonBody: successResponse({ mode: sessie.mode, reason: sessie.lastReason }) };
+    } catch (error) {
+      if (error instanceof LaadChoiceError) {
+        return { status: 400, jsonBody: errorResponse(ErrorCode.INVALID_REQUEST, error.message) };
+      }
+      throw error;
+    }
+  } catch (error: any) {
+    const { statusCode, body } = handleError(context, error);
+    return { status: statusCode, jsonBody: body };
+  }
+}

@@ -77,10 +77,19 @@ Optioneel, met de standaardwaarden:
 | `KIA_DEFAULT_TARGET` | `80` |
 | `TWINGO_BATTERY_KWH` / `TWINGO_MIN_CURRENT` / `TWINGO_MAX_CURRENT` / `TWINGO_NAME` | `22` / `8` / `8` / `Twingo` |
 | `KIA_BATTERY_KWH` / `KIA_MIN_CURRENT` / `KIA_MAX_CURRENT` / `KIA_NAME` | `64.8` / `6` / `CHARGER_MAX_CURRENT` / `Kia Niro` |
+| `QUIET_FROM_HOUR` / `QUIET_UNTIL_HOUR` | `22` / `6` (geen melding "laden gestart" in die uren) |
 | `TAPER_FROM_PCT` / `TAPER_FACTOR` | `80` / `2` (boven 80% telt elke kWh bij de planning dubbel, omdat de auto daar langzamer laadt) |
 
 De Twingo heeft geen koppeling in Home Assistant. In de app zet je met de schuif "Twingo staat nu op …%" hoe vol hij is.
 De app telt daarna de geladen kWh van de Zaptec erbij en toont de geschatte stand met ≈. Zonder invoer rekent hij met een lege accu.
+
+## Meldingen
+
+- **Aangesloten:** met knoppen voor de andere laadkeuzes (Direct laden, Goedkoopst, Op zon als er genoeg zon voorspeld is).
+  Een knop stuurt de keuze meteen door; de telefoon bevestigt met een melding "Laadkeuze". Knoppen werken op Android
+  (Chrome, meestal 2 zichtbaar); op een iPhone opent een tik de app. De knoppen werken alleen zolang de auto aangesloten is.
+- **Laden gestart:** één keer per keer aansluiten, niet tussen 22:00 en 06:00.
+- **Klaar:** als de Kia zijn doel haalt, of als de auto zelf stopt met laden (vol), met de geladen kWh.
 
 **Ontwikkelen naast de echte installatie:** zet `POLLING_ENABLED=false`. De app leest Home Assistant dan wel uit,
 maar verandert nooit iets aan de lader. In de log staat dan "dry run: would set … A".

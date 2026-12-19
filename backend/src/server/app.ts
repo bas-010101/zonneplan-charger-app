@@ -14,7 +14,7 @@ import { zonneplanLoginStart, zonneplanLoginComplete } from '../api/zonneplan-lo
 import { getHealth } from '../api/health';
 import { getSavings, postSavingsReset } from '../api/savings';
 import { getPushPublicKey } from '../api/push-public-key';
-import { getLaden, putLaden } from '../api/laden';
+import { getLaden, postLadenActie, putLaden } from '../api/laden';
 import { Lockout, clientIpFrom } from '../middleware/lockout';
 
 export type AppEnv = { Variables: { clientIp: string } };
@@ -112,6 +112,7 @@ export function createApp(settings: Settings, lockout = new Lockout()): Hono<App
   api.post('/savings/reset', adapt(postSavingsReset));
   api.get('/laden', adapt(getLaden));
   api.put('/laden', adapt(putLaden));
+  api.post('/laden/actie', adapt(postLadenActie));
   api.get('/health', adapt(getHealth));
   api.get('/push/public-key', adapt(getPushPublicKey));
   // Unknown API paths get a JSON 404, never the PWA shell

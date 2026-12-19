@@ -64,6 +64,9 @@ export interface LadenSettings {
   taperFactor: number;
   /** Default share for the Kia */
   defaultKiaTargetPct: number;
+  /** No "charging started" push from this hour until quietUntilHour (local time) */
+  quietFromHour: number;
+  quietUntilHour: number;
   cars: CarConfig[];
 }
 
@@ -123,6 +126,8 @@ export function loadLadenSettings(env: NodeJS.ProcessEnv): { laden: LadenSetting
     defaultKiaTargetPct: number('KIA_DEFAULT_TARGET', 80, 10, 100),
     taperFromPct: number('TAPER_FROM_PCT', 80, 50, 100),
     taperFactor: number('TAPER_FACTOR', 2, 1, 5),
+    quietFromHour: number('QUIET_FROM_HOUR', 22, 0, 23),
+    quietUntilHour: number('QUIET_UNTIL_HOUR', 6, 0, 23),
     cars: [
       {
         id: 'twingo',

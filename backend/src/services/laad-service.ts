@@ -21,6 +21,7 @@ import {
   targetReached
 } from '../planning/laden';
 import { DateTime } from 'luxon';
+import { randomBytes, timingSafeEqual } from 'crypto';
 import { ZONE } from '../planning/local-time';
 
 const DAY_MS = 24 * 3_600_000;
@@ -53,7 +54,7 @@ export interface LaadServiceDeps {
   /** Quarter-hour prices (from Zonneplan); null when none can be had */
   getPrices: (apiKeyHash: string) => Promise<PriceSlot[] | null>;
   /** Push to every household device except the one that made the change */
-  notify: (apiKeyHash: string, title: string, body: string, excludeDeviceId?: string) => Promise<void>;
+  notify: (apiKeyHash: string, title: string, body: string, excludeDeviceId?: string, extra?: LaadPushExtra) => Promise<void>;
   log?: (message: string) => void;
   /** Read everything but never change the charger (a development instance next to the real one) */
   dryRun?: boolean;
@@ -68,9 +69,20 @@ export interface LaadChoice {
   socPct?: unknown;
   deviceId?: string;
   deviceName?: string;
+  /** No "Laden aangepast" push (a button on a push message confirms on that phone itself) */
+  silent?: boolean;
 }
 
 export class LaadChoiceError extends Error {}
+
+/** Choice buttons on a push message (Android/Chrome; iPhone shows none and opens the app) */
+export interface LaadPushExtra {
+  actions: { action: LaadModus; title: string }[];
+  actionToken: string;
+}
+
+/** Power above which the car counts as charging */
+const CHARGING_W = 500;
 
 /** Everything the home screen shows */
 export interface LaadView {
@@ -181,7 +193,7 @@ export class LaadService {
         // Home Assistant not reachable: the choice is stored and applies at the next tick
         after = await this.load(apiKeyHash);
       }
-      if (changes.length > 0 && after.connected) {
+      if (changes.length > 0 && after.connected && !choice.silent) {
         await this.notifySafely(
           apiKeyHash,
           'Laden aangepast',
@@ -306,11 +318,14 @@ export class LaadService {
         pluggedInNotified: false,
         done: false,
         changedByName: null,
-        socInputAtWh: sessie.socInputPct !== null ? 0 : null
+        socInputAtWh: sessie.socInputPct !== null ? 0 : null,
+        chargingSeen: false,
+        fullNotified: false,
+        actionToken: newActionToken(apiKeyHash)
       });
       this.deps.log?.(`[LADEN] plugged in (${readings.chargerMode}); car=${sessie.car} mode=${sessie.mode}`);
     } else if (!connected && sessie.connected) {
-      Object.assign(sessie, { connected: false, plannedSlots: [], plannedForWh: null, solarSamples: [], done: false, socInputPct: null, socInputAtWh: null });
+      Object.assign(sessie, { connected: false, plannedSlots: [], plannedForWh: null, solarSamples: [], done: false, socInputPct: null, socInputAtWh: null, actionToken: null });
       this.deps.log?.('[LADEN] unplugged');
       // Leave the charger usable without the app: full current again
       await this.applyCurrent(apiKeyHash, sessie, settings.maxCurrentA, now);
@@ -344,8 +359,17 @@ export class LaadService {
 
     if (!sessie.pluggedInNotified) {
       sessie.pluggedInNotified = true;
-      await this.notifySafely(apiKeyHash, `${car.name} aangesloten`, `${modeName(sessie.mode, sessie.readyTime)}. ${sessie.lastReason} Tik om te wijzigen.`);
+      sessie.actionToken ??= newActionToken(apiKeyHash);
+      await this.notifySafely(
+        apiKeyHash,
+        `${car.name} aangesloten`,
+        `${modeName(sessie.mode, sessie.readyTime)}. ${sessie.lastReason} Kies hieronder of tik om te wijzigen.`,
+        undefined,
+        { actions: this.actionsFor(sessie), actionToken: sessie.actionToken }
+      );
     }
+
+    await this.chargingMessages(apiKeyHash, sessie, car, readings, now);
 
     await this.save(apiKeyHash, sessie);
     return sessie;
@@ -358,10 +382,7 @@ export class LaadService {
     if (sessie.mode === 'uit') return null;
 
     if (targetReached(car, sessie.kiaTargetPct, readings.socPct)) {
-      if (!sessie.done) {
-        sessie.done = true;
-        await this.notifySafely(apiKeyHash, `${car.name} is klaar`, `Accu op ${readings.socPct}% (doel ${sessie.kiaTargetPct}%). Laden gestopt.`);
-      }
+      sessie.done = true;
       return { currentA: 0, reason: `${car.name} is op ${readings.socPct}%, het doel van ${sessie.kiaTargetPct}% is bereikt.` };
     }
 
@@ -421,6 +442,54 @@ export class LaadService {
       currentA: 0,
       reason: next ? `Wacht tot ${clock(next.start)}: goedkoopste kwartieren ${until} (nog ${kwh}).` : `Klaar met de geplande kwartieren ${until}.`
     };
+  }
+
+  /** A choice button on a push message: the token proves it came from this session's message */
+  chooseByAction(token: unknown, mode: unknown, now = new Date()): Promise<LaadSessie> {
+    if (typeof token !== 'string' || !token.includes('.')) return Promise.reject(new LaadChoiceError('Ongeldige knop.'));
+    const apiKeyHash = token.slice(0, token.lastIndexOf('.'));
+    return this.load(apiKeyHash).then((sessie) => {
+      if (!sessie.connected || !sessie.actionToken || !sameSecret(sessie.actionToken, token)) {
+        throw new LaadChoiceError('Deze melding is verlopen. Open de app om te kiezen.');
+      }
+      return this.choose(apiKeyHash, { mode, deviceName: 'melding', silent: true }, now);
+    });
+  }
+
+  /** "Laden gestart" once per plug-in (not in quiet hours), and "vol" when the car stops by itself */
+  private async chargingMessages(apiKeyHash: string, sessie: LaadSessie, car: CarConfig, readings: LaadReadings, now: Date) {
+    const charging = readings.chargerMode === 'connected_charging' || (readings.chargePowerW ?? 0) > CHARGING_W;
+    if (charging && !sessie.chargingSeen) {
+      sessie.chargingSeen = true;
+      if (!this.quietHours(now)) {
+        const kw = ((readings.chargePowerW ?? 0) / 1000).toFixed(1).replace('.', ',');
+        await this.notifySafely(apiKeyHash, `${car.name} laadt`, `Laden gestart${readings.chargePowerW ? ` met ${kw} kW` : ''}. ${sessie.lastReason ?? ''}`.trim());
+      }
+    }
+    // The charger reports "finished" while the app allowed current: the car stopped by itself, so it is full
+    const carStopped = readings.chargerMode === 'connected_finished' && sessie.chargingSeen && (sessie.lastCurrentA ?? 0) > 0;
+    const full = sessie.done || carStopped;
+    if (full && !sessie.fullNotified) {
+      sessie.fullNotified = true;
+      const kwh = readings.sessionEnergyWh ? ` ${(readings.sessionEnergyWh / 1000).toFixed(1).replace('.', ',')} kWh geladen.` : '';
+      const soc = readings.socPct !== null ? ` Accu op ${readings.socPct}%.` : '';
+      const what = sessie.done && !car.alwaysFull ? `Doel van ${sessie.kiaTargetPct}% bereikt` : 'De auto is vol';
+      await this.notifySafely(apiKeyHash, `${car.name} is klaar`, `Laden gestopt. ${what}.${soc}${kwh}`);
+    }
+  }
+
+  private quietHours(now: Date): boolean {
+    const { quietFromHour: from, quietUntilHour: until } = this.deps.settings;
+    if (from === until) return false;
+    const hour = DateTime.fromJSDate(now, { zone: ZONE }).hour;
+    return from < until ? hour >= from && hour < until : hour >= from || hour < until;
+  }
+
+  /** Buttons for the modes other than the current one; direct first, the solar mode only with enough sun */
+  private actionsFor(sessie: LaadSessie): LaadPushExtra['actions'] {
+    const titles: Record<LaadModus, string> = { direct: 'Direct laden', goedkoop: 'Goedkoopst', zon: 'Op zon', uit: 'Uit' };
+    const modes: LaadModus[] = ['direct', 'goedkoop', ...(this.solarAvailable(sessie) ? (['zon'] as LaadModus[]) : [])];
+    return modes.filter((m) => m !== sessie.mode).map((m) => ({ action: m, title: titles[m] }));
   }
 
   private async applyCurrent(apiKeyHash: string, sessie: LaadSessie, currentA: number, now: Date) {
@@ -494,9 +563,9 @@ export class LaadService {
     await this.deps.store.upsertEntity('ChargerStatus', toLaadSessieRow(apiKeyHash, sessie), 'Replace');
   }
 
-  private async notifySafely(apiKeyHash: string, title: string, body: string, excludeDeviceId?: string) {
+  private async notifySafely(apiKeyHash: string, title: string, body: string, excludeDeviceId?: string, extra?: LaadPushExtra) {
     try {
-      await this.deps.notify(apiKeyHash, title, body, excludeDeviceId);
+      await this.deps.notify(apiKeyHash, title, body, excludeDeviceId, extra);
     } catch (error: any) {
       this.deps.log?.(`[LADEN] notify failed: ${error?.message ?? error}`);
     }
@@ -507,6 +576,16 @@ export class LaadService {
     this.queue = run.catch(() => undefined);
     return run;
   }
+}
+
+function newActionToken(apiKeyHash: string): string {
+  return `${apiKeyHash}.${randomBytes(16).toString('hex')}`;
+}
+
+function sameSecret(a: string, b: string): boolean {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
 }
 
 function lowerFirst(text: string): string {

@@ -52,6 +52,12 @@ export interface LaadSessie {
   socInputAtWh: number | null;
   /** Device that made the last change, for the push text */
   changedByName: string | null;
+  /** The car drew power this session, and the "charging started" moment was handled (pushed or quiet hours) */
+  chargingSeen: boolean;
+  /** The "full" push went out this session */
+  fullNotified: boolean;
+  /** Secret for the choice buttons in this session's push messages; null when not plugged in */
+  actionToken: string | null;
 }
 
 export interface LaadSessieRow extends StoredEntity {
@@ -80,7 +86,10 @@ export function defaultLaadSessie(defaults: { readyTime: string; kiaTargetPct: n
     done: false,
     socInputPct: null,
     socInputAtWh: null,
-    changedByName: null
+    changedByName: null,
+    chargingSeen: false,
+    fullNotified: false,
+    actionToken: null
   };
 }
 

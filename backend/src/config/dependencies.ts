@@ -102,10 +102,10 @@ export function getDependencies() {
             priceCache.set(apiKeyHash, { at: Date.now(), prices });
             return prices;
           },
-          notify: async (apiKeyHash, title, body, excludeDeviceId) => {
+          notify: async (apiKeyHash, title, body, excludeDeviceId, extra) => {
             const devices = await deviceTokenService.getPushTargetsForHousehold(apiKeyHash, excludeDeviceId);
             if (devices.length === 0) return;
-            const result = await new PushSender().sendToMultipleDevices(devices, PushSender.createTextPayload(apiKeyHash, 'laden', title, body));
+            const result = await new PushSender().sendToMultipleDevices(devices, PushSender.createTextPayload(apiKeyHash, 'laden', title, body, extra));
             for (const deviceId of result.gone) await deviceTokenService.deleteDevice(apiKeyHash, deviceId);
           },
           log: (message) => console.log(message),
