@@ -1,7 +1,16 @@
 import { EntityStore } from '../clients/entity-store';
 import { HomeAssistantClient, HaState, baseUnitState, numericState } from '../clients/home-assistant-client';
 import { CarConfig, CarId, LadenSettings, isReadyTime } from '../config/laden-settings';
-import { LAAD_SESSIE_ROW_KEY, LaadReadings, LaadSessie, LaadSessieRow, fromLaadSessieRow, toLaadSessieRow } from '../models/laad-sessie';
+import {
+  LAAD_HISTORIE_ROW_KEY,
+  LAAD_SESSIE_ROW_KEY,
+  LaadHistorieItem,
+  LaadReadings,
+  LaadSessie,
+  LaadSessieRow,
+  fromLaadSessieRow,
+  toLaadSessieRow
+} from '../models/laad-sessie';
 import {
   Decision,
   LAAD_MODI,
@@ -9,12 +18,15 @@ import {
   PriceSlot,
   availableForCar,
   energyNeededWh,
+  deadlineFor,
+  deadlineText,
+  directCostEur,
+  energyForKnownPrices,
   expectedSolarWh,
   priceNowEur,
   estimatedSoc,
   planningEnergyWh,
   inSlots,
-  nextReadyTime,
   forecastPeak,
   pickCheapestSlots,
   powerAt,
@@ -67,6 +79,8 @@ export interface LaadChoice {
   mode?: unknown;
   kiaTargetPct?: unknown;
   readyTime?: unknown;
+  /** "YYYY-MM-DD" the car must be ready, or null for the next ready time */
+  readyDate?: unknown;
   /** State of charge of a car without a sensor, as the household reads it on the dashboard */
   socPct?: unknown;
   /** Current for the Direct mode of the chosen car */
@@ -89,6 +103,10 @@ export interface LaadPushExtra {
 
 /** Power above which the car counts as charging */
 const CHARGING_W = 500;
+/** Ready on a later day: share of full power the hours after the known prices are counted for */
+const UNKNOWN_PRICE_SHARE = 0.5;
+/** Finished plug-ins kept for the cost overview */
+const HISTORY_MAX = 50;
 
 /** Everything the home screen shows */
 export interface LaadView {
@@ -103,6 +121,13 @@ export interface LaadView {
   mode: LaadModus;
   kiaTargetPct: number;
   readyTime: string;
+  readyDate: string | null;
+  /** The ready moment the plan works towards (ISO) */
+  deadline: string;
+  /** Costs of the current plug-in; null when no car is plugged in */
+  sessionCost: { kwh: number; solarKwh: number; costEur: number; directCostEur: number | null; savedEur: number | null } | null;
+  /** Finished plug-ins, newest first */
+  history: LaadHistorieItem[];
   /** State of charge of the chosen car: its sensor, or the entered value plus what was charged since; null when unknown */
   socPct: number | null;
   /** socPct is an estimate from an entered value (no sensor) */
@@ -173,6 +198,19 @@ export class LaadService {
         if (!Number.isInteger(pct) || pct < 10 || pct > 100) throw new LaadChoiceError('Kies een percentage tussen 10 en 100.');
         if (sessie.kiaTargetPct !== pct) changes.push(`${this.car('kia').name} tot ${pct}%`);
         sessie.kiaTargetPct = pct;
+      }
+      if (choice.readyDate !== undefined) {
+        if (choice.readyDate === null) {
+          sessie.readyDate = null;
+        } else {
+          const day = typeof choice.readyDate === 'string' ? DateTime.fromISO(choice.readyDate, { zone: ZONE }) : null;
+          const today = DateTime.fromJSDate(now, { zone: ZONE }).startOf('day');
+          if (!day || !day.isValid || !/^\d{4}-\d{2}-\d{2}$/.test(String(choice.readyDate)) || day < today || day > today.plus({ days: 7 })) {
+            throw new LaadChoiceError('Kies een dag in de komende week.');
+          }
+          if (sessie.readyDate !== choice.readyDate) changes.push(`klaar op ${day.setLocale('nl').toFormat('cccc d LLLL')}`);
+          sessie.readyDate = choice.readyDate as string;
+        }
       }
       if (choice.readyTime !== undefined) {
         if (!isReadyTime(choice.readyTime)) throw new LaadChoiceError('Kies een tijd als 06:00.');
@@ -259,6 +297,10 @@ export class LaadService {
       mode: sessie.mode,
       kiaTargetPct: sessie.kiaTargetPct,
       readyTime: sessie.readyTime,
+      readyDate: sessie.readyDate,
+      deadline: deadlineFor(sessie.readyTime, sessie.readyDate, now).toISOString(),
+      sessionCost: sessie.connected ? this.sessionCost(sessie) : null,
+      history: await this.history(apiKeyHash),
       socPct: soc,
       socEstimated: soc !== null && (!car.socEntity || soc !== sessie.socSensor?.pct),
       socInputPct: sessie.socInputPct,
@@ -362,13 +404,17 @@ export class LaadService {
         resumeRequested: false,
         lastResumeAt: null,
         directCurrentA: {},
+        cost: { gridWh: 0, solarWh: 0, costEur: 0, unpricedWh: 0 },
+        lastEnergyWh: readings.sessionEnergyWh,
+        plugInPrices: ((await this.pricesSafely(apiKeyHash)) ?? []).filter((p) => Date.parse(p.end) > now.getTime()),
         socSensor: readings.socPct !== null && car.socEntity ? { pct: readings.socPct, atWh: 0, at: readings.socUpdatedAt ?? null } : null
       });
       // Uit holds for one plug-in only: a car plugged in later should charge again
       if (sessie.mode === 'uit') sessie.mode = 'goedkoop';
       this.deps.log?.(`[LADEN] plugged in (${readings.chargerMode}); car=${sessie.car} mode=${sessie.mode}`);
     } else if (!connected && sessie.connected) {
-      Object.assign(sessie, { connected: false, plannedSlots: [], plannedForWh: null, solarSamples: [], done: false, socInputPct: null, socInputAtWh: null, socSensor: null, actionToken: null, directCurrentA: {} });
+      await this.archive(apiKeyHash, sessie, now);
+      Object.assign(sessie, { readyDate: null, cost: { gridWh: 0, solarWh: 0, costEur: 0, unpricedWh: 0 }, plugInPrices: [], lastEnergyWh: null, connected: false, plannedSlots: [], plannedForWh: null, solarSamples: [], done: false, socInputPct: null, socInputAtWh: null, socSensor: null, actionToken: null, directCurrentA: {} });
       this.deps.log?.('[LADEN] unplugged');
       // Leave the charger usable without the app: full current again
       await this.applyCurrent(apiKeyHash, sessie, settings.maxCurrentA, now);
@@ -383,6 +429,7 @@ export class LaadService {
       return sessie;
     }
 
+    await this.countCost(apiKeyHash, sessie, readings, now);
     const decision = await this.decide(apiKeyHash, sessie, car, readings, now);
     sessie.lastReason = decision?.reason ?? 'Laadsturing staat uit: de lader laadt zoals hij zelf wil.';
 
@@ -490,7 +537,7 @@ export class LaadService {
   /** Solar energy (Wh) the car can expect before the ready time */
   private solarBefore(sessie: LaadSessie, car: CarConfig, now: Date): number {
     const { settings } = this.deps;
-    return expectedSolarWh(this.solarForecast, now, nextReadyTime(sessie.readyTime, now), {
+    return expectedSolarWh(this.solarForecast, now, deadlineFor(sessie.readyTime, sessie.readyDate, now), {
       factor: settings.solarForecastFactor,
       baseLoadW: settings.houseBaseLoadW,
       startW: settings.solarStartW,
@@ -505,7 +552,8 @@ export class LaadService {
     if (neededWh <= 0) return { currentA: 0, reason: `${car.name} heeft niets meer nodig.` };
     const solarWh = this.solarBefore(sessie, car, now);
     const gridWh = Math.max(0, neededWh - solarWh);
-    const solarText = solarWh > 0 ? `${kwhText(solarWh)} zon verwacht vóór ${sessie.readyTime}` : `geen bruikbare zon vóór ${sessie.readyTime}`;
+    const until = deadlineText(deadlineFor(sessie.readyTime, sessie.readyDate, now), now);
+    const solarText = solarWh > 0 ? `${kwhText(solarWh)} zon verwacht ${until}` : `geen bruikbare zon ${until}`;
 
     const cheap = gridWh > 0 ? await this.decideCheapest(apiKeyHash, sessie, car, readings, now, gridWh) : null;
     if (!cheap) sessie.plannedSlots = [];
@@ -515,6 +563,76 @@ export class LaadService {
     const rest = cheap ? ` De rest (${kwhText(gridWh)}) ${lowerFirst(cheap.reason.replace(/\.$/, ''))}.` : ' Dat is genoeg, dus geen stroom van het net gepland.';
     if (sun.currentA > 0) return { ...sun, reason: `Slim: ${lowerFirst(sun.reason)}${rest}` };
     return { ...sun, reason: `Slim: ${solarText}.${rest}` };
+  }
+
+  /** Add the energy since the last tick to this plug-in: the part the sun covered is free, the rest at this quarter's price */
+  private async countCost(apiKeyHash: string, sessie: LaadSessie, readings: LaadReadings, now: Date) {
+    const energy = readings.sessionEnergyWh;
+    if (energy === null) return;
+    const last = sessie.lastEnergyWh ?? energy;
+    // The charger starts its count again for a new session
+    const delta = energy >= last ? energy - last : energy;
+    sessie.lastEnergyWh = energy;
+    if (delta <= 0) return;
+    const power = readings.chargePowerW ?? 0;
+    const surplus = availableForCar(readings.gridExportW, readings.gridImportW, power) ?? 0;
+    const solarShare = power > 0 ? Math.min(1, Math.max(0, surplus) / power) : 0;
+    const solarWh = delta * solarShare;
+    const gridWh = delta - solarWh;
+    sessie.cost.solarWh += solarWh;
+    sessie.cost.gridWh += gridWh;
+    const price = priceNowEur(await this.pricesSafely(apiKeyHash), now);
+    if (price === null) sessie.cost.unpricedWh += gridWh;
+    else sessie.cost.costEur += (gridWh / 1000) * price;
+  }
+
+  private sessionCost(sessie: LaadSessie): NonNullable<LaadView['sessionCost']> {
+    const { cost } = sessie;
+    const totalWh = cost.gridWh + cost.solarWh;
+    const known = totalWh - cost.unpricedWh;
+    // Grid energy without a price counts at the average of the priced part
+    const costEur = known > 0 && cost.unpricedWh > 0 ? cost.costEur * (1 + cost.unpricedWh / Math.max(1, cost.gridWh - cost.unpricedWh)) : cost.costEur;
+    const start = sessie.sessionStartedAt ? new Date(sessie.sessionStartedAt) : new Date();
+    const direct = directCostEur(sessie.plugInPrices, start, totalWh, powerAt(this.deps.settings.maxCurrentA, this.deps.settings));
+    const rounded = Math.round(costEur * 100) / 100;
+    return {
+      kwh: Math.round(totalWh / 100) / 10,
+      solarKwh: Math.round(cost.solarWh / 100) / 10,
+      costEur: rounded,
+      directCostEur: direct,
+      savedEur: direct === null ? null : Math.round((direct - rounded) * 100) / 100
+    };
+  }
+
+  /** Keep a finished plug-in for the cost overview (at most HISTORY_MAX) */
+  private async archive(apiKeyHash: string, sessie: LaadSessie, now: Date) {
+    const cost = this.sessionCost(sessie);
+    if (cost.kwh < 0.1 || !sessie.sessionStartedAt) return;
+    const items = await this.history(apiKeyHash);
+    items.unshift({
+      car: sessie.car,
+      start: sessie.sessionStartedAt,
+      end: now.toISOString(),
+      kwh: cost.kwh,
+      solarKwh: cost.solarKwh,
+      costEur: cost.costEur,
+      directCostEur: cost.directCostEur
+    });
+    await this.deps.store.upsertEntity(
+      'ChargerStatus',
+      { partitionKey: apiKeyHash, rowKey: LAAD_HISTORIE_ROW_KEY, json: JSON.stringify(items.slice(0, HISTORY_MAX)) },
+      'Replace'
+    );
+  }
+
+  private async history(apiKeyHash: string): Promise<LaadHistorieItem[]> {
+    const row = await this.deps.store.getEntity<LaadSessieRow>('ChargerStatus', apiKeyHash, LAAD_HISTORIE_ROW_KEY);
+    try {
+      const items = row?.json ? JSON.parse(row.json) : [];
+      return Array.isArray(items) ? items : [];
+    } catch {
+      return [];
+    }
   }
 
   private async pricesSafely(apiKeyHash: string): Promise<PriceSlot[] | null> {
@@ -530,7 +648,8 @@ export class LaadService {
     const { settings } = this.deps;
     const carMaxA = Math.min(car.maxCurrentA, settings.maxCurrentA);
     const setup = { phases: settings.phases, voltage: settings.voltage };
-    const deadline = nextReadyTime(sessie.readyTime, now);
+    const deadline = deadlineFor(sessie.readyTime, sessie.readyDate, now);
+    const until = deadlineText(deadline, now);
     const neededWh =
       neededOverrideWh ?? energyNeededWh(car, sessie.kiaTargetPct, this.soc(sessie, car, readings), readings.sessionEnergyWh ?? 0, settings.efficiency);
     if (neededWh <= 0) return { currentA: 0, reason: `${car.name} heeft niets meer nodig.` };
@@ -541,12 +660,18 @@ export class LaadService {
     }
     // The last part charges slower: plan more time for it
     const planWh = planningEnergyWh(car, sessie.kiaTargetPct, neededWh, settings.efficiency, settings.taperFromPct, settings.taperFactor);
-    const slots = pickCheapestSlots(prices, now, deadline, planWh, powerAt(carMaxA, setup));
+    const kwh = `${(neededWh / 1000).toFixed(1).replace('.', ',')} kWh`;
+    // Ready on a later day: the prices of the days after the known ones can still carry part of it
+    const knownWh = sessie.readyDate ? energyForKnownPrices(planWh, prices, now, deadline, powerAt(carMaxA, setup), UNKNOWN_PRICE_SHARE) : planWh;
+    if (knownWh <= 0) {
+      sessie.plannedSlots = [];
+      sessie.plannedForWh = neededWh;
+      return { currentA: 0, reason: `Wacht op de prijzen van de komende dagen (rond 13:00 bekend); genoeg tijd ${until} (nog ${kwh}).` };
+    }
+    const slots = pickCheapestSlots(prices, now, deadline, knownWh, powerAt(carMaxA, setup));
     sessie.plannedSlots = slots;
     sessie.plannedForWh = neededWh;
-    const kwh = `${(neededWh / 1000).toFixed(1).replace('.', ',')} kWh`;
-    const until = `vóór ${sessie.readyTime}`;
-    if (slots.length === 0) return { currentA: settings.maxCurrentA, reason: `Geen prijzen tot ${sessie.readyTime}, dus laadt direct.` };
+    if (slots.length === 0) return { currentA: settings.maxCurrentA, reason: `Geen prijzen ${until}, dus laadt direct.` };
     if (inSlots(slots, now)) return { currentA: settings.maxCurrentA, reason: `Laadt nu: goedkoopste kwartieren ${until} (nog ${kwh}).` };
     const next = slots.find((s) => Date.parse(s.start) > now.getTime());
     return {

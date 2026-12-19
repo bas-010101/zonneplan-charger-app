@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { kw, slotRanges, isCharging } from '../../src/view/laden-view';
+import { kw, slotRanges, isCharging, historyTotals } from '../../src/view/laden-view';
 
 describe('laden-view', () => {
   it('merges adjacent quarters into Dutch time ranges', () => {
@@ -29,5 +29,16 @@ describe('isCharging', () => {
     expect(isCharging(view('connected_requesting', 4100))).toBe(true);
     expect(isCharging(view('connected_finished', 0))).toBe(false);
     expect(isCharging(view('connected_charging', 0, false))).toBe(false);
+  });
+});
+
+describe('historyTotals', () => {
+  it('adds up the last days only', () => {
+    const now = new Date('2026-12-30T12:00:00Z');
+    const items = [
+      { end: '2026-12-29T07:00:00Z', kwh: 10, solarKwh: 2, costEur: 1.5, directCostEur: 2.5 },
+      { end: '2026-11-01T07:00:00Z', kwh: 10, solarKwh: 0, costEur: 3, directCostEur: 3 }
+    ];
+    expect(historyTotals(items, now, 30)).toEqual({ count: 1, kwh: 10, solarKwh: 2, costEur: 1.5, savedEur: 1 });
   });
 });

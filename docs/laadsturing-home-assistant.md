@@ -42,6 +42,7 @@ zonder de app werkt.
 - **Direct**: direct op 13 A.
 - **Slim**: telt de zon die Solcast vóór de klaar-tijd verwacht (80% van de voorspelling, min 400 W eigen verbruik, alleen half uren vanaf 1,5 kW). Wat dan nog ontbreekt, laadt hij in de goedkoopste kwartieren. Overdag laadt hij op de zon; staat er geen zon, dan is dit hetzelfde als Goedkoopst.
 - **Altijd laden onder € …/kWh** (los van de modus): kost het kwartier evenveel of minder, dan laadt hij op vol vermogen, ook voorbij het doel van de Kia. Leeg = uit.
+- **Klaar op** (bij Goedkoopst en Slim): kies een latere dag. De prijzen van de dagen erna zijn nog niet bekend; de app plant alleen wat de latere uren (voor de helft gerekend) niet kunnen dragen en wacht verder op nieuwe prijzen (rond 13:00). Geldt voor deze keer aansluiten.
 - **Direct**: met de schuif kies je de laadstroom (vanaf het minimum van de auto tot `CHARGER_MAX_CURRENT`). Na loskoppelen of een andere modus staat hij weer op vol.
 - **Uit**: laden stopt (0 A). Geldt voor deze keer aansluiten; bij de volgende keer aansluiten staat de app weer op Goedkoopst.
 
@@ -89,6 +90,10 @@ De Kia geeft zijn percentage via de Kia-cloud vaak laat door. De app neemt daaro
 
 De Twingo heeft geen koppeling in Home Assistant. In de app zet je met de schuif "Twingo staat nu op …%" hoe vol hij is.
 De app telt daarna de geladen kWh van de Zaptec erbij en toont de geschatte stand met ≈. Zonder invoer rekent hij met een lege accu.
+
+## Kosten
+
+Per keer aansluiten telt de app de geladen kWh: het deel dat de zon dekte (wat de auto trekt min wat van het net komt) is gratis, de rest tegen de kwartierprijs van Zonneplan (incl. belasting). "Bespaard" vergelijkt met direct op vol vermogen laden vanaf het aansluiten. Na loskoppelen komt de sessie in het overzicht (laatste 50).
 
 ## Meldingen
 

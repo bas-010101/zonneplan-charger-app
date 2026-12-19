@@ -29,6 +29,8 @@ export interface LaadSessie {
   mode: LaadModus;
   kiaTargetPct: number;
   readyTime: string;
+  /** Day the car must be ready ("YYYY-MM-DD"); null = the next readyTime. Holds for one plug-in */
+  readyDate: string | null;
   /** Current for the Direct mode per car, chosen in the app; missing = the charger's maximum */
   directCurrentA: Partial<Record<CarId, number>>;
   /** Always charge at full power when the quarter's price (€/kWh incl. tax) is at or below this; null = off */
@@ -73,6 +75,33 @@ export interface LaadSessie {
   lastResumeAt: string | null;
   /** The last current set followed the sun (for the update-interval hold) */
   lastDecisionSolar: boolean;
+  /** Costs of this plug-in: energy from the grid and from the sun, what the grid part cost, and grid energy without a price */
+  cost: SessionCost;
+  /** Session energy at the last tick, to count what came in since */
+  lastEnergyWh: number | null;
+  /** Prices from the plug-in moment on, to compare with charging straight away */
+  plugInPrices: PriceSlot[];
+}
+
+export interface SessionCost {
+  gridWh: number;
+  solarWh: number;
+  costEur: number;
+  unpricedWh: number;
+}
+
+export const LAAD_HISTORIE_ROW_KEY = 'laad-historie';
+
+/** A finished plug-in, for the cost overview */
+export interface LaadHistorieItem {
+  car: CarId;
+  start: string;
+  end: string;
+  kwh: number;
+  solarKwh: number;
+  costEur: number;
+  /** What charging straight away at full power would have cost; null without prices */
+  directCostEur: number | null;
 }
 
 export interface LaadSessieRow extends StoredEntity {
@@ -85,6 +114,7 @@ export function defaultLaadSessie(defaults: { readyTime: string; kiaTargetPct: n
     mode: 'goedkoop',
     kiaTargetPct: defaults.kiaTargetPct,
     readyTime: defaults.readyTime,
+    readyDate: null,
     directCurrentA: {},
     cheapBelowEur: null,
     connected: false,
@@ -111,7 +141,10 @@ export function defaultLaadSessie(defaults: { readyTime: string; kiaTargetPct: n
     pausedByApp: false,
     resumeRequested: false,
     lastResumeAt: null,
-    lastDecisionSolar: false
+    lastDecisionSolar: false,
+    cost: { gridWh: 0, solarWh: 0, costEur: 0, unpricedWh: 0 },
+    lastEnergyWh: null,
+    plugInPrices: []
   };
 }
 

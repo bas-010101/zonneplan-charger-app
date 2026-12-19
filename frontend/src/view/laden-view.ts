@@ -42,3 +42,33 @@ export function solarPeakText(peakW: number | null | undefined, at: string | nul
   const day = dayOf(when) === dayOf(now) ? 'vandaag' : dayOf(when) === dayOf(tomorrow) ? 'morgen' : dayOf(when);
   return `Piek ${kw(peakW)} ${day} ${TIME.format(when)}`;
 }
+
+/** "€ 1,23" */
+export function euro(value: number): string {
+  return `€ ${value.toFixed(2).replace('.', ',')}`;
+}
+
+/** Days to choose as ready day: today and the coming 7, as "YYYY-MM-DD" with a Dutch label */
+export function readyDays(now: Date): { value: string; label: string }[] {
+  const fmt = new Intl.DateTimeFormat('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Amsterdam' });
+  const iso = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Europe/Amsterdam' });
+  return Array.from({ length: 8 }, (_, i) => {
+    const day = new Date(now.getTime() + i * 86_400_000);
+    return { value: iso.format(day), label: i === 0 ? 'vandaag' : i === 1 ? 'morgen' : fmt.format(day) };
+  });
+}
+
+/** Savings over plug-ins that ended within `days` */
+export function historyTotals(history: { end: string; kwh: number; solarKwh: number; costEur: number; directCostEur: number | null }[], now: Date, days: number) {
+  const since = now.getTime() - days * 86_400_000;
+  const recent = history.filter((h) => Date.parse(h.end) >= since);
+  const sum = (f: (h: (typeof recent)[number]) => number) => Math.round(recent.reduce((t, h) => t + f(h), 0) * 100) / 100;
+  return {
+    count: recent.length,
+    kwh: Math.round(recent.reduce((t, h) => t + h.kwh, 0) * 10) / 10,
+    solarKwh: Math.round(recent.reduce((t, h) => t + h.solarKwh, 0) * 10) / 10,
+    costEur: sum((h) => h.costEur),
+    savedEur: sum((h) => (h.directCostEur === null ? 0 : h.directCostEur - h.costEur))
+  };
+}
+

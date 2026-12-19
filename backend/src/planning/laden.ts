@@ -201,3 +201,55 @@ export function forecastPeak(detailedForecasts: unknown[], now: Date): { w: numb
 export function solarWorthIt(peakW: number | null | undefined, minW: number): boolean {
   return typeof peakW !== 'number' || peakW >= minW;
 }
+
+/** The ready moment: readyTime on readyDate ("YYYY-MM-DD", Dutch calendar) when that is still ahead, else the next readyTime */
+export function deadlineFor(readyTime: string, readyDate: string | null, now: Date): Date {
+  if (readyDate) {
+    const [hour, minute] = readyTime.split(':').map(Number);
+    const at = DateTime.fromISO(readyDate, { zone: ZONE }).set({ hour, minute, second: 0, millisecond: 0 });
+    if (at.isValid && at.toMillis() > now.getTime()) return at.toJSDate();
+  }
+  return nextReadyTime(readyTime, now);
+}
+
+/** "vóór 06:00" within a day, else "vóór ma 06:00" */
+export function deadlineText(deadline: Date, now: Date): string {
+  const at = DateTime.fromJSDate(deadline, { zone: ZONE });
+  if (deadline.getTime() - now.getTime() <= 24 * 3_600_000) return `vóór ${at.toFormat('HH:mm')}`;
+  return `vóór ${at.setLocale('nl').toFormat('ccc HH:mm').replace('.', '')}`;
+}
+
+/**
+ * Energy to take from the known prices when the ready moment lies beyond them: the unknown hours later on can
+ * still deliver part of it (counted at `unknownShare` of full power), so only the rest is planned now.
+ */
+export function energyForKnownPrices(planWh: number, prices: PriceSlot[], now: Date, deadline: Date, powerW: number, unknownShare: number): number {
+  // Prices that never arrived do not count as time left: from now on the hours shrink towards the deadline
+  const knownEnd = Math.max(now.getTime(), prices.reduce((latest, p) => Math.max(latest, Date.parse(p.end)), 0));
+  if (knownEnd >= deadline.getTime()) return planWh;
+  const unknownWh = (powerW * (deadline.getTime() - knownEnd)) / 3_600_000;
+  return Math.max(0, Math.round(planWh - unknownWh * unknownShare));
+}
+
+/** What charging energyWh at powerW from `start` on would have cost (prices in 1e-7 € per kWh); null without prices */
+export function directCostEur(prices: PriceSlot[], start: Date, energyWh: number, powerW: number): number | null {
+  if (energyWh <= 0) return 0;
+  const sorted = [...prices].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+  let left = energyWh;
+  let cost = 0;
+  let used = 0;
+  for (const slot of sorted) {
+    const from = Math.max(Date.parse(slot.start), start.getTime());
+    const to = Date.parse(slot.end);
+    if (to <= from) continue;
+    const wh = Math.min(left, (powerW * (to - from)) / 3_600_000);
+    cost += (wh / 1000) * (slot.price / 10_000_000);
+    used += wh;
+    left -= wh;
+    if (left <= 0) break;
+  }
+  if (used === 0) return null;
+  if (left > 0) cost += (left / used) * cost;
+  return Math.round(cost * 100) / 100;
+}
+

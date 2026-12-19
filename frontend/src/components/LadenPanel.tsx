@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BatteryCharging, Car, Clock, Plug, Power, Sparkles, Sun, Zap } from 'lucide-react';
 import { CarId, LaadModus, LaadView, putLaden } from '../services/api-client';
-import { isCharging, kw, kwh, slotRanges, solarPeakText } from '../view/laden-view';
+import { euro, historyTotals, isCharging, kw, kwh, readyDays, slotRanges, solarPeakText } from '../view/laden-view';
 
 const MODES: { id: LaadModus; label: string; sub: string; icon: JSX.Element }[] = [
   { id: 'slim', label: 'Slim', sub: 'Zon, rest goedkoopst', icon: <Sparkles className="w-4 h-4" aria-hidden="true" /> },
@@ -256,6 +256,24 @@ export default function LadenPanel({ view, onChange }: { view: LaadView; onChang
 
         {(view.mode === 'goedkoop' || view.mode === 'slim') && (
           <label className="flex items-center justify-between mt-4 text-sm">
+            <span>Klaar op</span>
+            <select
+              value={view.readyDate ?? ''}
+              disabled={busy}
+              onChange={(e) => choose({ readyDate: e.target.value === '' ? null : e.target.value })}
+              className="rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2 py-1"
+            >
+              <option value="">eerstvolgende keer</option>
+              {readyDays(new Date()).map((d) => (
+                <option key={d.value} value={d.value}>
+                  {d.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {(view.mode === 'goedkoop' || view.mode === 'slim') && (
+          <label className="flex items-center justify-between mt-3 text-sm">
             <span>Klaar om</span>
             <input
               type="time"
@@ -274,6 +292,8 @@ export default function LadenPanel({ view, onChange }: { view: LaadView; onChang
           </p>
         )}
       </section>
+
+      <CostCard view={view} />
 
       <section className={card}>
         <label className="flex items-center justify-between gap-3 text-sm">
@@ -309,3 +329,61 @@ export default function LadenPanel({ view, onChange }: { view: LaadView; onChang
     </div>
   );
 }
+
+const DATE = new Intl.DateTimeFormat('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/Amsterdam' });
+
+/** This plug-in's cost and what it saved compared with charging straight away, plus the last plug-ins */
+function CostCard({ view }: { view: LaadView }) {
+  const s = view.sessionCost;
+  const month = historyTotals(view.history, new Date(), 30);
+  if (!s && view.history.length === 0) return null;
+  const name = (id: string) => view.cars.find((c) => c.id === id)?.name ?? id;
+  return (
+    <section className={card}>
+      <h2 className="text-sm font-bold mb-3">Kosten</h2>
+      {s && (
+        <dl className="grid grid-cols-3 gap-2 text-center mb-3">
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-2">
+            <dt className="text-[11px] text-slate-500">Deze keer</dt>
+            <dd className="font-semibold text-sm">{euro(s.costEur)}</dd>
+          </div>
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-2">
+            <dt className="text-[11px] text-slate-500">Waarvan zon</dt>
+            <dd className="font-semibold text-sm">
+              {String(s.solarKwh).replace('.', ',')} / {String(s.kwh).replace('.', ',')} kWh
+            </dd>
+          </div>
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-2">
+            <dt className="text-[11px] text-slate-500">Bespaard</dt>
+            <dd className="font-semibold text-sm">{s.savedEur === null ? '–' : euro(s.savedEur)}</dd>
+          </div>
+        </dl>
+      )}
+      {month.count > 0 && (
+        <p className="text-xs text-slate-600 dark:text-slate-300">
+          Laatste 30 dagen: {month.count}× geladen, {String(month.kwh).replace('.', ',')} kWh ({String(month.solarKwh).replace('.', ',')} kWh zon),{' '}
+          {euro(month.costEur)} betaald, {euro(month.savedEur)} bespaard.
+        </p>
+      )}
+      {view.history.length > 0 && (
+        <ul className="mt-2 divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+          {view.history.slice(0, 5).map((h) => (
+            <li key={h.start} className="flex justify-between py-1.5 tabular-nums">
+              <span>
+                {DATE.format(new Date(h.start))} · {name(h.car)}
+              </span>
+              <span>
+                {String(h.kwh).replace('.', ',')} kWh · {euro(h.costEur)}
+                {h.directCostEur !== null && h.directCostEur - h.costEur >= 0.01 && (
+                  <span className="text-emerald-700 dark:text-emerald-400"> · {euro(h.directCostEur - h.costEur)} bespaard</span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-[11px] text-slate-500 mt-2">Bespaard = vergeleken met direct op vol vermogen laden vanaf het aansluiten. Zon telt als gratis.</p>
+    </section>
+  );
+}
+

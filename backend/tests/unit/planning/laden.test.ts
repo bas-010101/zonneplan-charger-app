@@ -9,6 +9,10 @@ import {
   forecastPeak,
   estimatedSoc,
   expectedSolarWh,
+  deadlineFor,
+  deadlineText,
+  directCostEur,
+  energyForKnownPrices,
   priceNowEur,
   planningEnergyWh,
   targetReached
@@ -140,6 +144,35 @@ describe('priceNowEur', () => {
     const prices = [{ start: '2026-12-20T10:00:00Z', end: '2026-12-20T10:15:00Z', price: -150_000 }];
     expect(priceNowEur(prices, new Date('2026-12-20T10:05:00Z'))).toBe(-0.015);
     expect(priceNowEur(prices, new Date('2026-12-20T10:20:00Z'))).toBeNull();
+  });
+});
+
+describe('later ready day', () => {
+  const now = new Date('2026-12-19T20:00:00Z'); // Saturday 21:00
+  it('uses the chosen day, or the next ready time once it has passed', () => {
+    expect(deadlineFor('07:00', '2026-12-21', now).toISOString()).toBe('2026-12-21T06:00:00.000Z');
+    expect(deadlineFor('06:00', '2026-12-18', now).toISOString()).toBe('2026-12-20T05:00:00.000Z');
+    expect(deadlineText(new Date('2026-12-21T06:00:00Z'), now)).toBe('vóór ma 07:00');
+    expect(deadlineText(new Date('2026-12-20T05:00:00Z'), now)).toBe('vóór 06:00');
+  });
+  it('plans only what the unknown later hours cannot carry', () => {
+    const prices = [{ start: '2026-12-19T20:00:00Z', end: '2026-12-20T23:00:00Z', price: 1 }];
+    // 10 hours after the known prices at 9 kW, counted half: 45 kWh
+    expect(energyForKnownPrices(50_000, prices, now, new Date('2026-12-21T09:00:00Z'), 9000, 0.5)).toBe(5000);
+    expect(energyForKnownPrices(20_000, prices, now, new Date('2026-12-21T09:00:00Z'), 9000, 0.5)).toBe(0);
+    expect(energyForKnownPrices(20_000, prices, now, new Date('2026-12-20T09:00:00Z'), 9000, 0.5)).toBe(20_000);
+  });
+});
+
+describe('directCostEur', () => {
+  it('fills the quarters from the start at full power', () => {
+    const prices = [
+      { start: '2026-12-19T20:00:00Z', end: '2026-12-19T20:15:00Z', price: 3_000_000 }, // € 0,30
+      { start: '2026-12-19T20:15:00Z', end: '2026-12-19T20:30:00Z', price: 1_000_000 } // € 0,10
+    ];
+    // 9 kW: 2.25 kWh per quarter; 3 kWh = 2.25 * 0.30 + 0.75 * 0.10
+    expect(directCostEur(prices, new Date('2026-12-19T20:00:00Z'), 3000, 9000)).toBe(0.75);
+    expect(directCostEur([], new Date(), 3000, 9000)).toBeNull();
   });
 });
 

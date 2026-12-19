@@ -310,4 +310,40 @@ describe('LaadService', () => {
     expect((await service.view(HH, now)).reason).toBe('Stroom kost nu -2 ct per kWh, onder je grens van 5 ct: laadt op vol vermogen.');
     await expect(service.choose(HH, { cheapBelowEur: 3 })).rejects.toThrow(/tussen -1 en 1/);
   });
+
+  it('counts the cost of a plug-in, the free sun part, and keeps it after unplugging', async () => {
+    const start = new Date('2026-12-19T20:00:00Z');
+    const prices = Array.from({ length: 8 }, (_, i) => ({
+      start: new Date(start.getTime() + i * 900_000).toISOString(),
+      end: new Date(start.getTime() + (i + 1) * 900_000).toISOString(),
+      price: 2_000_000
+    }));
+    const states = { ...base('connected_charging'), 'sensor.zaptec_lader_laadvermogen': '9000', 'sensor.electricity_meter_energieverbruik': '9' };
+    const { service } = setup(states, prices);
+    await service.choose(HH, { car: 'twingo', mode: 'direct' }, start);
+    states['sensor.zaptec_lader_totale_laadsessie'] = '2';
+    await service.tick(HH, new Date(start.getTime() + 15 * 60_000));
+    // Half of it on the sun: the car draws 9 kW, only 4.5 kW comes from the grid
+    states['sensor.electricity_meter_energieverbruik'] = '4.5';
+    states['sensor.zaptec_lader_totale_laadsessie'] = '4';
+    await service.tick(HH, new Date(start.getTime() + 30 * 60_000));
+    const view = await service.view(HH, new Date(start.getTime() + 30 * 60_000));
+    expect(view.sessionCost).toEqual({ kwh: 4, solarKwh: 1, costEur: 0.6, directCostEur: 0.8, savedEur: 0.2 });
+    states['sensor.zaptec_lader_opladermodus'] = 'disconnected';
+    await service.tick(HH, new Date(start.getTime() + 31 * 60_000));
+    const after = await service.view(HH);
+    expect(after.sessionCost).toBeNull();
+    expect(after.history).toEqual([expect.objectContaining({ car: 'twingo', kwh: 4, solarKwh: 1, costEur: 0.6, directCostEur: 0.8 })]);
+  });
+
+  it('waits for later prices when the car is needed in a few days', async () => {
+    const now = new Date('2026-12-19T20:00:00Z');
+    const prices = [{ start: '2026-12-19T20:00:00Z', end: '2026-12-20T23:00:00Z', price: 1 }];
+    const states = { ...base('connected_requesting'), 'sensor.niro_ev_battery_level': '70' };
+    const { calls, service } = setup(states, prices);
+    await service.choose(HH, { car: 'kia', mode: 'goedkoop', kiaTargetPct: 80, readyDate: '2026-12-22' }, now);
+    expect(calls.at(-1)?.data.available_current).toBe(0);
+    expect((await service.view(HH, now)).reason).toMatch(/Wacht op de prijzen .* vóór di 06:00/);
+    await expect(service.choose(HH, { readyDate: '2027-01-30' }, now)).rejects.toThrow(/komende week/);
+  });
 });

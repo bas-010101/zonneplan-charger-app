@@ -265,6 +265,10 @@ export interface LaadView {
   mode: LaadModus;
   kiaTargetPct: number;
   readyTime: string;
+  readyDate: string | null;
+  deadline: string;
+  sessionCost: { kwh: number; solarKwh: number; costEur: number; directCostEur: number | null; savedEur: number | null } | null;
+  history: { car: CarId; start: string; end: string; kwh: number; solarKwh: number; costEur: number; directCostEur: number | null }[];
   socPct: number | null;
   socEstimated: boolean;
   socInputPct: number | null;
@@ -297,6 +301,6 @@ export function getLaden(): Promise<ApiResponse<LaadView | { enabled: false }>> 
   return request('/api/laden');
 }
 
-export function putLaden(choice: { car?: CarId; mode?: LaadModus; kiaTargetPct?: number; readyTime?: string; socPct?: number | null; directCurrentA?: number; cheapBelowEur?: number | null }): Promise<ApiResponse<LaadView>> {
+export function putLaden(choice: { car?: CarId; mode?: LaadModus; kiaTargetPct?: number; readyTime?: string; readyDate?: string | null; socPct?: number | null; directCurrentA?: number; cheapBelowEur?: number | null }): Promise<ApiResponse<LaadView>> {
   return request('/api/laden', { method: 'PUT', body: JSON.stringify({ deviceId: getDeviceId(), ...choice }) });
 }
