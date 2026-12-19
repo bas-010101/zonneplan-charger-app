@@ -66,3 +66,15 @@ export function numericState(state: HaState | null): number | null {
   const value = Number(state.state);
   return state.state === '' || !Number.isFinite(value) ? null : value;
 }
+
+/**
+ * Power in W or energy in Wh, whatever unit the sensor reports (W/kW/MW, Wh/kWh/MWh).
+ * Without a unit attribute `fallbackKilo` says whether the number is in kilo units.
+ */
+export function baseUnitState(state: HaState | null, fallbackKilo: boolean): number | null {
+  const value = numericState(state);
+  if (value === null) return null;
+  const unit = String(state?.attributes?.unit_of_measurement ?? '').trim();
+  const factor = /^M/.test(unit) ? 1_000_000 : /^k/i.test(unit) ? 1000 : unit ? 1 : fallbackKilo ? 1000 : 1;
+  return Math.round(value * factor);
+}

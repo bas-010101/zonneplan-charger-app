@@ -196,4 +196,11 @@ describe('LaadService', () => {
     await service.tick(HH, new Date(start + 900_000 + 60_000));
     expect(calls.some((c) => c.service === 'button.press')).toBe(true);
   });
+
+  it('reads the charge power in the unit the sensor reports', async () => {
+    const states = { ...base('connected_charging'), 'sensor.zaptec_lader_laadvermogen': '5.4' };
+    const { service } = setup(states, null, { 'sensor.zaptec_lader_laadvermogen': { unit_of_measurement: 'kW' } });
+    await service.choose(HH, { car: 'twingo', mode: 'direct' });
+    expect((await service.view(HH)).readings?.chargePowerW).toBe(5400);
+  });
 });

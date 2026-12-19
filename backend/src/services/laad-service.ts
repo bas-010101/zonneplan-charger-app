@@ -1,5 +1,5 @@
 import { EntityStore } from '../clients/entity-store';
-import { HomeAssistantClient, HaState, numericState } from '../clients/home-assistant-client';
+import { HomeAssistantClient, HaState, baseUnitState, numericState } from '../clients/home-assistant-client';
 import { CarConfig, CarId, LadenSettings, isReadyTime } from '../config/laden-settings';
 import { LAAD_SESSIE_ROW_KEY, LaadReadings, LaadSessie, LaadSessieRow, fromLaadSessieRow, toLaadSessieRow } from '../models/laad-sessie';
 import {
@@ -265,16 +265,12 @@ export class LaadService {
         ha.getState(e.forecastTomorrow).catch(() => null)
       ]);
       info = infoState;
-      const kw = (s: HaState | null) => {
-        const v = numericState(s);
-        return v === null ? null : Math.round(v * 1000);
-      };
       readings = {
         chargerMode: mode && !['unknown', 'unavailable'].includes(mode.state) ? mode.state : null,
-        chargePowerW: numericState(power),
-        sessionEnergyWh: kw(energy),
-        gridImportW: kw(imp),
-        gridExportW: kw(exp),
+        chargePowerW: baseUnitState(power, false),
+        sessionEnergyWh: baseUnitState(energy, true),
+        gridImportW: baseUnitState(imp, true),
+        gridExportW: baseUnitState(exp, true),
         socPct: numericState(soc),
         ...(() => {
           this.solarForecast = solarPeriods([fcToday?.attributes?.detailedForecast, fcTomorrow?.attributes?.detailedForecast]);
