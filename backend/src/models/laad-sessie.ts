@@ -27,6 +27,8 @@ export interface LaadSessie {
   mode: LaadModus;
   kiaTargetPct: number;
   readyTime: string;
+  /** Current for the Direct mode per car, chosen in the app; missing = the charger's maximum */
+  directCurrentA: Partial<Record<CarId, number>>;
 
   connected: boolean;
   sessionStartedAt: string | null;
@@ -75,6 +77,7 @@ export function defaultLaadSessie(defaults: { readyTime: string; kiaTargetPct: n
     mode: 'goedkoop',
     kiaTargetPct: defaults.kiaTargetPct,
     readyTime: defaults.readyTime,
+    directCurrentA: {},
     connected: false,
     sessionStartedAt: null,
     plannedSlots: [],

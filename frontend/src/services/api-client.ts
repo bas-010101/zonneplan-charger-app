@@ -257,8 +257,9 @@ export interface LaadSlot {
 /** Laadsturing via Home Assistant (GET /api/laden); `enabled: false` on an instance without it */
 export interface LaadView {
   enabled: true;
-  cars: { id: CarId; name: string; alwaysFull: boolean; batteryKwh: number }[];
+  cars: { id: CarId; name: string; alwaysFull: boolean; batteryKwh: number; minCurrentA: number }[];
   car: CarId;
+  directCurrentA: number;
   mode: LaadModus;
   kiaTargetPct: number;
   readyTime: string;
@@ -294,6 +295,6 @@ export function getLaden(): Promise<ApiResponse<LaadView | { enabled: false }>> 
   return request('/api/laden');
 }
 
-export function putLaden(choice: { car?: CarId; mode?: LaadModus; kiaTargetPct?: number; readyTime?: string; socPct?: number | null }): Promise<ApiResponse<LaadView>> {
+export function putLaden(choice: { car?: CarId; mode?: LaadModus; kiaTargetPct?: number; readyTime?: string; socPct?: number | null; directCurrentA?: number }): Promise<ApiResponse<LaadView>> {
   return request('/api/laden', { method: 'PUT', body: JSON.stringify({ deviceId: getDeviceId(), ...choice }) });
 }

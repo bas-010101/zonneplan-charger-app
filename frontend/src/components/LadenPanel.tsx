@@ -31,6 +31,8 @@ export default function LadenPanel({ view, onChange }: { view: LaadView; onChang
   useEffect(() => setTarget(view.kiaTargetPct), [view.kiaTargetPct]);
   const [soc, setSoc] = useState<number | null>(view.socInputPct);
   useEffect(() => setSoc(view.socInputPct), [view.socInputPct]);
+  const [amps, setAmps] = useState(view.directCurrentA);
+  useEffect(() => setAmps(view.directCurrentA), [view.directCurrentA, view.car]);
 
   const car = view.cars.find((c) => c.id === view.car);
   const r = view.readings;
@@ -212,6 +214,35 @@ export default function LadenPanel({ view, onChange }: { view: LaadView; onChang
             );
           })}
         </div>
+
+        {view.mode === 'direct' && car && (
+          <div className="mt-4">
+            <label htmlFor="direct-amps" className="flex justify-between text-sm">
+              <span>Laadstroom {car.name}</span>
+              <span className="font-bold tabular-nums">
+                {amps} A · {kw(amps * 230 * 3)}
+                {amps >= view.maxCurrentA ? ' (vol)' : ''}
+              </span>
+            </label>
+            <input
+              id="direct-amps"
+              type="range"
+              min={car.minCurrentA}
+              max={view.maxCurrentA}
+              step={1}
+              value={amps}
+              disabled={busy}
+              onChange={(e) => setAmps(Number(e.target.value))}
+              onPointerUp={() => amps !== view.directCurrentA && choose({ directCurrentA: amps })}
+              onKeyUp={() => amps !== view.directCurrentA && choose({ directCurrentA: amps })}
+              className="w-full accent-emerald-600 mt-2"
+            />
+            <div className="flex justify-between text-[11px] text-slate-500 mt-1">
+              <span>min {car.minCurrentA} A</span>
+              <span>max {view.maxCurrentA} A</span>
+            </div>
+          </div>
+        )}
 
         {view.mode === 'goedkoop' && (
           <label className="flex items-center justify-between mt-4 text-sm">

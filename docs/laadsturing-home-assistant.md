@@ -40,6 +40,7 @@ zonder de app werkt.
   (standaard 06:00). De prijzen komen van Zonneplan, dus koppel in Instellingen het Zonneplan-account. Een laadpaal
   van Zonneplan is daarvoor niet nodig. Zonder prijzen laadt de app direct.
 - **Direct**: direct op 13 A.
+- **Direct**: met de schuif kies je de laadstroom per auto (vanaf het minimum van de auto tot `CHARGER_MAX_CURRENT`).
 - **Uit**: laden stopt (0 A). Geldt voor deze keer aansluiten; bij de volgende keer aansluiten staat de app weer op Goedkoopst.
 
 Bij het insteken krijgt elke telefoon een melding met de auto en de modus van de vorige keer. Tik erop om iets te

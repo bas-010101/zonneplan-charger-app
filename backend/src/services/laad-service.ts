@@ -67,6 +67,8 @@ export interface LaadChoice {
   readyTime?: unknown;
   /** State of charge of a car without a sensor, as the household reads it on the dashboard */
   socPct?: unknown;
+  /** Current for the Direct mode of the chosen car */
+  directCurrentA?: unknown;
   deviceId?: string;
   deviceName?: string;
   /** No "Laden aangepast" push (a button on a push message confirms on that phone itself) */
@@ -87,8 +89,10 @@ const CHARGING_W = 500;
 /** Everything the home screen shows */
 export interface LaadView {
   enabled: true;
-  cars: { id: CarId; name: string; alwaysFull: boolean; batteryKwh: number }[];
+  cars: { id: CarId; name: string; alwaysFull: boolean; batteryKwh: number; minCurrentA: number }[];
   car: CarId;
+  /** Current the Direct mode uses for the chosen car */
+  directCurrentA: number;
   mode: LaadModus;
   kiaTargetPct: number;
   readyTime: string;
@@ -165,6 +169,15 @@ export class LaadService {
         if (sessie.readyTime !== choice.readyTime) changes.push(`klaar om ${choice.readyTime}`);
         sessie.readyTime = choice.readyTime;
       }
+      if (choice.directCurrentA !== undefined) {
+        const car = this.car(sessie.car);
+        const amps = Number(choice.directCurrentA);
+        if (!Number.isInteger(amps) || amps < car.minCurrentA || amps > settings.maxCurrentA) {
+          throw new LaadChoiceError(`Kies een stroom tussen ${car.minCurrentA} en ${settings.maxCurrentA} A.`);
+        }
+        if (this.directCurrent(sessie, car) !== amps) changes.push(`direct met ${amps} A`);
+        sessie.directCurrentA = { ...sessie.directCurrentA, [car.id]: amps };
+      }
       if (choice.socPct !== undefined) {
         if (choice.socPct === null) {
           sessie.socInputPct = null;
@@ -217,8 +230,9 @@ export class LaadService {
         : null;
     return {
       enabled: true,
-      cars: settings.cars.map((c) => ({ id: c.id, name: c.name, alwaysFull: c.alwaysFull, batteryKwh: c.batteryWh / 1000 })),
+      cars: settings.cars.map((c) => ({ id: c.id, name: c.name, alwaysFull: c.alwaysFull, batteryKwh: c.batteryWh / 1000, minCurrentA: c.minCurrentA })),
       car: sessie.car,
+      directCurrentA: this.directCurrent(sessie, car),
       mode: sessie.mode,
       kiaTargetPct: sessie.kiaTargetPct,
       readyTime: sessie.readyTime,
@@ -395,7 +409,12 @@ export class LaadService {
     }
 
     if (sessie.mode === 'direct') {
-      return { currentA: settings.maxCurrentA, reason: `Laadt direct op vol vermogen (${Math.min(car.maxCurrentA, settings.maxCurrentA)} A).` };
+      const amps = this.directCurrent(sessie, car);
+      if (amps >= settings.maxCurrentA) {
+        return { currentA: amps, reason: `Laadt direct op vol vermogen (${Math.min(car.maxCurrentA, settings.maxCurrentA)} A).` };
+      }
+      const kw = (powerAt(amps, setup) / 1000).toFixed(1).replace('.', ',');
+      return { currentA: amps, reason: `Laadt direct met ${amps} A (${kw} kW).` };
     }
 
     if (sessie.mode === 'zon' && !this.solarAvailable(sessie)) {
@@ -573,6 +592,13 @@ export class LaadService {
   private solarAvailable(sessie: LaadSessie): boolean {
     const r = sessie.lastReadings;
     return solarWorthIt(r?.solarPeakW, this.deps.settings.solarMinPeakW);
+  }
+
+  /** Direct-mode current for a car: the household's choice, kept between the car's minimum and the charger's maximum */
+  private directCurrent(sessie: LaadSessie, car: CarConfig): number {
+    const max = this.deps.settings.maxCurrentA;
+    const chosen = sessie.directCurrentA?.[car.id];
+    return typeof chosen === 'number' ? Math.min(max, Math.max(car.minCurrentA, chosen)) : max;
   }
 
   private car(id: CarId): CarConfig {

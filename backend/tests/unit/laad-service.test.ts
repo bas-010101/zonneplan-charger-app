@@ -211,4 +211,16 @@ describe('LaadService', () => {
     expect(calls.at(-1)).toEqual({ service: 'zaptec.limit_current', data: { installation_id: 'inst-1', available_current: 0 } });
     expect(calls.some((c) => c.service === 'button.press')).toBe(false);
   });
+
+  it('charges Direct with the chosen current, never below the car minimum', async () => {
+    const { calls, service } = setup(base('connected_charging'), null);
+    await service.choose(HH, { car: 'kia', mode: 'direct', kiaTargetPct: 80 });
+    await service.choose(HH, { directCurrentA: 7 });
+    expect(calls.at(-1)?.data.available_current).toBe(7);
+    expect((await service.view(HH)).reason).toBe('Laadt direct met 7 A (4,8 kW).');
+    await expect(service.choose(HH, { directCurrentA: 5 })).rejects.toThrow(/tussen 6 en 13 A/);
+    await service.choose(HH, { car: 'twingo' });
+    expect((await service.view(HH)).directCurrentA).toBe(13);
+    await expect(service.choose(HH, { directCurrentA: 7 })).rejects.toThrow(/tussen 8 en 13 A/);
+  });
 });
