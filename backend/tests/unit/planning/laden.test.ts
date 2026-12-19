@@ -7,6 +7,8 @@ import {
   solarCurrent,
   solarWorthIt,
   forecastPeak,
+  estimatedSoc,
+  planningEnergyWh,
   targetReached
 } from '../../../src/planning/laden';
 
@@ -93,5 +95,26 @@ describe('availableForCar / solarWorthIt', () => {
     const tomorrow = [{ period_start: '2026-12-20T12:30:00+01:00', pv_estimate: 1.6 }];
     expect(forecastPeak([today, tomorrow], new Date('2026-12-19T12:00:00Z'))).toEqual({ w: 1600, at: '2026-12-20T11:30:00.000Z' });
     expect(forecastPeak([undefined, null], new Date())).toBeNull();
+  });
+});
+
+describe('Twingo state of charge and the slower last part', () => {
+  it('estimates from the entered value plus what was charged since', () => {
+    // 50% entered at 1 kWh into the session; 5.4 kWh later 4.86 kWh is in a 22 kWh battery = +22.1%
+    expect(estimatedSoc(twingo, null, { pct: 50, atWh: 1000 }, 6400, 0.9)).toBe(72.1);
+    expect(estimatedSoc(twingo, null, null, 6400, 0.9)).toBeNull();
+    expect(estimatedSoc(kia, 41, { pct: 10, atWh: 0 }, 0, 0.9)).toBe(41);
+  });
+  it('gives the part above 80% twice the time', () => {
+    const needed = energyNeededWh(twingo, 100, 50, 0, 0.9);
+    expect(needed).toBe(12222);
+    // 80..100% = 4.4 kWh / 0.9 counted once more
+    expect(planningEnergyWh(twingo, 100, needed, 0.9, 80, 2)).toBe(12222 + 4889);
+    // starting above 80%: only the remaining part is slow
+    expect(planningEnergyWh(twingo, 100, energyNeededWh(twingo, 100, 90, 0, 0.9), 0.9, 80, 2)).toBe(2 * 2444);
+  });
+  it('charges the Twingo at 8 A', () => {
+    expect(twingo.maxCurrentA).toBe(8);
+    expect(kia.maxCurrentA).toBe(13);
   });
 });

@@ -9,6 +9,8 @@ import {
   PriceSlot,
   availableForCar,
   energyNeededWh,
+  estimatedSoc,
+  planningEnergyWh,
   inSlots,
   nextReadyTime,
   forecastPeak,
@@ -62,6 +64,8 @@ export interface LaadChoice {
   mode?: unknown;
   kiaTargetPct?: unknown;
   readyTime?: unknown;
+  /** State of charge of a car without a sensor, as the household reads it on the dashboard */
+  socPct?: unknown;
   deviceId?: string;
   deviceName?: string;
 }
@@ -76,6 +80,12 @@ export interface LaadView {
   mode: LaadModus;
   kiaTargetPct: number;
   readyTime: string;
+  /** State of charge of the chosen car: its sensor, or the entered value plus what was charged since; null when unknown */
+  socPct: number | null;
+  /** socPct is an estimate from an entered value (no sensor) */
+  socEstimated: boolean;
+  /** The value entered for a car without a sensor, this session */
+  socInputPct: number | null;
   connected: boolean;
   sessionStartedAt: string | null;
   readings: LaadReadings | null;
@@ -143,6 +153,18 @@ export class LaadService {
         if (sessie.readyTime !== choice.readyTime) changes.push(`klaar om ${choice.readyTime}`);
         sessie.readyTime = choice.readyTime;
       }
+      if (choice.socPct !== undefined) {
+        if (choice.socPct === null) {
+          sessie.socInputPct = null;
+          sessie.socInputAtWh = null;
+        } else {
+          const pct = Number(choice.socPct);
+          if (!Number.isInteger(pct) || pct < 0 || pct > 100) throw new LaadChoiceError('Kies een percentage tussen 0 en 100.');
+          sessie.socInputPct = pct;
+          sessie.socInputAtWh = sessie.connected ? sessie.lastReadings?.sessionEnergyWh ?? 0 : 0;
+          changes.push(`${this.car(sessie.car).name} op ${pct}%`);
+        }
+      }
       // A new choice may change the current at once, also in solar mode, and may make a finished session go on
       sessie.lastSetAt = null;
       sessie.done = false;
@@ -175,9 +197,10 @@ export class LaadService {
     const sessie = await this.load(apiKeyHash);
     const { settings } = this.deps;
     const car = this.car(sessie.car);
+    const soc = sessie.lastReadings ? this.soc(sessie, car, sessie.lastReadings) : null;
     const needed =
       sessie.connected && sessie.lastReadings
-        ? energyNeededWh(car, sessie.kiaTargetPct, sessie.lastReadings.socPct, sessie.lastReadings.sessionEnergyWh ?? 0, settings.efficiency)
+        ? energyNeededWh(car, sessie.kiaTargetPct, soc, sessie.lastReadings.sessionEnergyWh ?? 0, settings.efficiency)
         : null;
     return {
       enabled: true,
@@ -186,6 +209,9 @@ export class LaadService {
       mode: sessie.mode,
       kiaTargetPct: sessie.kiaTargetPct,
       readyTime: sessie.readyTime,
+      socPct: soc,
+      socEstimated: !car.socEntity && soc !== null,
+      socInputPct: sessie.socInputPct,
       connected: sessie.connected,
       sessionStartedAt: sessie.sessionStartedAt,
       readings: sessie.lastReadings,
@@ -279,11 +305,12 @@ export class LaadService {
         lastSetAt: null,
         pluggedInNotified: false,
         done: false,
-        changedByName: null
+        changedByName: null,
+        socInputAtWh: sessie.socInputPct !== null ? 0 : null
       });
       this.deps.log?.(`[LADEN] plugged in (${readings.chargerMode}); car=${sessie.car} mode=${sessie.mode}`);
     } else if (!connected && sessie.connected) {
-      Object.assign(sessie, { connected: false, plannedSlots: [], plannedForWh: null, solarSamples: [], done: false });
+      Object.assign(sessie, { connected: false, plannedSlots: [], plannedForWh: null, solarSamples: [], done: false, socInputPct: null, socInputAtWh: null });
       this.deps.log?.('[LADEN] unplugged');
       // Leave the charger usable without the app: full current again
       await this.applyCurrent(apiKeyHash, sessie, settings.maxCurrentA, now);
@@ -327,7 +354,7 @@ export class LaadService {
   /** The current for the session's mode; null = leave the charger alone */
   private async decide(apiKeyHash: string, sessie: LaadSessie, car: CarConfig, readings: LaadReadings, now: Date): Promise<Decision | null> {
     const { settings } = this.deps;
-    const setup = { phases: settings.phases, voltage: settings.voltage, maxCurrentA: settings.maxCurrentA };
+    const setup = { phases: settings.phases, voltage: settings.voltage, maxCurrentA: Math.min(car.maxCurrentA, settings.maxCurrentA) };
     if (sessie.mode === 'uit') return null;
 
     if (targetReached(car, sessie.kiaTargetPct, readings.socPct)) {
@@ -339,7 +366,7 @@ export class LaadService {
     }
 
     if (sessie.mode === 'direct') {
-      return { currentA: settings.maxCurrentA, reason: `Laadt direct op vol vermogen (${settings.maxCurrentA} A).` };
+      return { currentA: settings.maxCurrentA, reason: `Laadt direct op vol vermogen (${Math.min(car.maxCurrentA, settings.maxCurrentA)} A).` };
     }
 
     if (sessie.mode === 'zon' && !this.solarAvailable(sessie)) {
@@ -365,9 +392,10 @@ export class LaadService {
 
   private async decideCheapest(apiKeyHash: string, sessie: LaadSessie, car: CarConfig, readings: LaadReadings, now: Date): Promise<Decision> {
     const { settings } = this.deps;
-    const setup = { phases: settings.phases, voltage: settings.voltage, maxCurrentA: settings.maxCurrentA };
+    const carMaxA = Math.min(car.maxCurrentA, settings.maxCurrentA);
+    const setup = { phases: settings.phases, voltage: settings.voltage };
     const deadline = nextReadyTime(sessie.readyTime, now);
-    const neededWh = energyNeededWh(car, sessie.kiaTargetPct, readings.socPct, readings.sessionEnergyWh ?? 0, settings.efficiency);
+    const neededWh = energyNeededWh(car, sessie.kiaTargetPct, this.soc(sessie, car, readings), readings.sessionEnergyWh ?? 0, settings.efficiency);
     if (neededWh <= 0) return { currentA: 0, reason: `${car.name} heeft niets meer nodig.` };
     let prices: PriceSlot[] | null = null;
     try {
@@ -379,7 +407,9 @@ export class LaadService {
       sessie.plannedSlots = [];
       return { currentA: settings.maxCurrentA, reason: 'Geen stroomprijzen beschikbaar (Zonneplan gekoppeld?), dus laadt direct.' };
     }
-    const slots = pickCheapestSlots(prices, now, deadline, neededWh, powerAt(settings.maxCurrentA, setup));
+    // The last part charges slower: plan more time for it
+    const planWh = planningEnergyWh(car, sessie.kiaTargetPct, neededWh, settings.efficiency, settings.taperFromPct, settings.taperFactor);
+    const slots = pickCheapestSlots(prices, now, deadline, planWh, powerAt(carMaxA, setup));
     sessie.plannedSlots = slots;
     sessie.plannedForWh = neededWh;
     const kwh = `${(neededWh / 1000).toFixed(1).replace('.', ',')} kWh`;
@@ -439,6 +469,11 @@ export class LaadService {
     } catch {
       return [];
     }
+  }
+
+  private soc(sessie: LaadSessie, car: CarConfig, readings: LaadReadings): number | null {
+    const input = sessie.socInputPct !== null ? { pct: sessie.socInputPct, atWh: sessie.socInputAtWh ?? 0 } : null;
+    return estimatedSoc(car, readings.socPct, input, readings.sessionEnergyWh ?? 0, this.deps.settings.efficiency);
   }
 
   private solarAvailable(sessie: LaadSessie): boolean {

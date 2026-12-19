@@ -262,6 +262,9 @@ export interface LaadView {
   mode: LaadModus;
   kiaTargetPct: number;
   readyTime: string;
+  socPct: number | null;
+  socEstimated: boolean;
+  socInputPct: number | null;
   connected: boolean;
   sessionStartedAt: string | null;
   readings: {
@@ -291,6 +294,6 @@ export function getLaden(): Promise<ApiResponse<LaadView | { enabled: false }>> 
   return request('/api/laden');
 }
 
-export function putLaden(choice: { car?: CarId; mode?: LaadModus; kiaTargetPct?: number; readyTime?: string }): Promise<ApiResponse<LaadView>> {
+export function putLaden(choice: { car?: CarId; mode?: LaadModus; kiaTargetPct?: number; readyTime?: string; socPct?: number | null }): Promise<ApiResponse<LaadView>> {
   return request('/api/laden', { method: 'PUT', body: JSON.stringify({ deviceId: getDeviceId(), ...choice }) });
 }

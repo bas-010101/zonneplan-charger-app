@@ -47,6 +47,9 @@ export interface LaadSessie {
   pluggedInNotified: boolean;
   /** The goal of this session is met (Kia at its target, or the charger says the car is full) */
   done: boolean;
+  /** State of charge entered in the app for a car without a sensor (Twingo), and the session energy at that moment */
+  socInputPct: number | null;
+  socInputAtWh: number | null;
   /** Device that made the last change, for the push text */
   changedByName: string | null;
 }
@@ -75,6 +78,8 @@ export function defaultLaadSessie(defaults: { readyTime: string; kiaTargetPct: n
     lastError: null,
     pluggedInNotified: false,
     done: false,
+    socInputPct: null,
+    socInputAtWh: null,
     changedByName: null
   };
 }

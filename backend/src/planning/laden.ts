@@ -53,10 +53,40 @@ export function energyNeededWh(
   efficiency: number
 ): number {
   const target = car.alwaysFull ? 100 : targetPct;
-  if (socPct !== null && !car.alwaysFull) {
+  if (socPct !== null) {
     return Math.max(0, Math.round(((target - socPct) / 100) * car.batteryWh / efficiency));
   }
   return Math.max(0, Math.round(((target / 100) * car.batteryWh) / efficiency - sessionEnergyWh));
+}
+
+/**
+ * State of charge to plan with: the car's own sensor when it has one, otherwise what the household entered
+ * (at a moment when the session had delivered atWh) plus what was charged since. null when unknown.
+ */
+export function estimatedSoc(
+  car: CarConfig,
+  sensorPct: number | null,
+  input: { pct: number; atWh: number } | null,
+  sessionEnergyWh: number,
+  efficiency: number
+): number | null {
+  if (car.socEntity) return sensorPct;
+  if (!input) return null;
+  const added = (Math.max(0, sessionEnergyWh - input.atWh) * efficiency) / car.batteryWh * 100;
+  return Math.min(100, Math.round((input.pct + added) * 10) / 10);
+}
+
+/**
+ * Energy to plan for at full power: the part above taperFromPct charges slower, so it counts taperFactor times.
+ * neededWh is what still has to come from the wall to reach targetPct.
+ */
+export function planningEnergyWh(car: CarConfig, targetPct: number, neededWh: number, efficiency: number, taperFromPct: number, taperFactor: number): number {
+  if (neededWh <= 0) return 0;
+  const target = car.alwaysFull ? 100 : targetPct;
+  const from = target - ((neededWh * efficiency) / car.batteryWh) * 100;
+  const slowPct = Math.max(0, target - Math.max(from, taperFromPct));
+  const slowWh = ((slowPct / 100) * car.batteryWh) / efficiency;
+  return Math.round(neededWh + slowWh * (taperFactor - 1));
 }
 
 /** True once a car with a known state of charge has reached its target */

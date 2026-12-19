@@ -29,6 +29,8 @@ export default function LadenPanel({ view, onChange }: { view: LaadView; onChang
   const [message, setMessage] = useState<string | null>(null);
   const [target, setTarget] = useState(view.kiaTargetPct);
   useEffect(() => setTarget(view.kiaTargetPct), [view.kiaTargetPct]);
+  const [soc, setSoc] = useState<number | null>(view.socInputPct);
+  useEffect(() => setSoc(view.socInputPct), [view.socInputPct]);
 
   const car = view.cars.find((c) => c.id === view.car);
   const r = view.readings;
@@ -80,10 +82,8 @@ export default function LadenPanel({ view, onChange }: { view: LaadView; onChang
             <dd className="font-semibold text-sm">{kw(r ? (r.gridExportW ?? 0) - (r.gridImportW ?? 0) : null)}</dd>
           </div>
           <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-2">
-            <dt className="text-[11px] text-slate-500">{view.car === 'kia' ? 'Accu Kia' : 'Stroom'}</dt>
-            <dd className="font-semibold text-sm">
-              {view.car === 'kia' ? (r?.socPct !== null && r?.socPct !== undefined ? `${r.socPct}%` : '–') : view.currentA !== null ? `${view.currentA} A` : '–'}
-            </dd>
+            <dt className="text-[11px] text-slate-500">Accu {car?.name ?? ''}</dt>
+            <dd className="font-semibold text-sm">{view.socPct !== null ? `${view.socEstimated ? '≈ ' : ''}${Math.round(view.socPct)}%` : '–'}</dd>
           </div>
         </dl>
         {view.lastError && (
@@ -112,6 +112,33 @@ export default function LadenPanel({ view, onChange }: { view: LaadView; onChang
             </button>
           ))}
         </div>
+
+        {car?.alwaysFull && (
+          <div className="mt-4">
+            <label htmlFor="car-soc" className="flex justify-between text-sm">
+              <span>{car.name} staat nu op</span>
+              <span className="font-bold">{soc === null ? 'onbekend' : `${soc}%`}</span>
+            </label>
+            <input
+              id="car-soc"
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={soc ?? 0}
+              disabled={busy}
+              onChange={(e) => setSoc(Number(e.target.value))}
+              onPointerUp={() => soc !== null && soc !== view.socInputPct && choose({ socPct: soc })}
+              onKeyUp={() => soc !== null && soc !== view.socInputPct && choose({ socPct: soc })}
+              className="w-full accent-emerald-600 mt-2"
+            />
+            <p className="text-[11px] text-slate-500 mt-1">
+              {view.socInputPct === null
+                ? 'Onbekend: de app rekent met een lege accu. Lees het percentage af in de auto voor een betere planning.'
+                : `Geldt voor deze laadsessie; de app telt de geladen kWh erbij${view.socPct !== null ? ` (nu ≈ ${Math.round(view.socPct)}%)` : ''}.`}
+            </p>
+          </div>
+        )}
 
         {view.car === 'kia' && (
           <div className="mt-4">

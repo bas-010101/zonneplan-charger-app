@@ -45,6 +45,7 @@ export async function putLaden(req: HttpRequest, context: InvocationContext): Pr
         mode: body.mode,
         kiaTargetPct: body.kiaTargetPct,
         readyTime: body.readyTime,
+        socPct: body.socPct,
         deviceId,
         deviceName: device?.deviceName
       });

@@ -13,6 +13,8 @@ export interface CarConfig {
   batteryWh: number;
   /** Lowest current per phase the car accepts */
   minCurrentA: number;
+  /** Highest current per phase the car draws (its on-board charger) */
+  maxCurrentA: number;
   /** HA sensor with the state of charge in %, when the car reports one */
   socEntity?: string;
   /** The car always charges to full; no percentage to choose */
@@ -56,6 +58,10 @@ export interface LadenSettings {
   solarUpdateMs: number;
   /** "HH:mm" the car must be ready by in the cheapest mode, unless the household picks another time */
   defaultReadyTime: string;
+  /** Above this state of charge a car charges slower; the planner gives that part more time */
+  taperFromPct: number;
+  /** How much longer the part above taperFromPct takes (2 = half speed) */
+  taperFactor: number;
   /** Default share for the Kia */
   defaultKiaTargetPct: number;
   cars: CarConfig[];
@@ -92,6 +98,7 @@ export function loadLadenSettings(env: NodeJS.ProcessEnv): { laden: LadenSetting
   const defaultReadyTime = value('DEFAULT_READY_TIME') ?? '06:00';
   if (!isReadyTime(defaultReadyTime)) errors.push(`[config] DEFAULT_READY_TIME must be HH:mm, got "${defaultReadyTime}"`);
 
+  const chargerMax = number('CHARGER_MAX_CURRENT', 13, 6, 32);
   const laden: LadenSettings = {
     haUrl: haUrl ?? '',
     haToken: haToken ?? '',
@@ -106,7 +113,7 @@ export function loadLadenSettings(env: NodeJS.ProcessEnv): { laden: LadenSetting
       forecastTomorrow: value('HA_ENTITY_FORECAST_TOMORROW') ?? 'sensor.solcast_pv_forecast_voorspelling_morgen'
     },
     solarMinPeakW: number('SOLAR_MIN_PEAK_KW', 1.5, 0, 50) * 1000,
-    maxCurrentA: number('CHARGER_MAX_CURRENT', 13, 6, 32),
+    maxCurrentA: chargerMax,
     phases: number('CHARGER_PHASES', 3, 1, 3),
     voltage: number('GRID_VOLTAGE', 230, 200, 250),
     efficiency: number('CHARGE_EFFICIENCY', 0.9, 0.5, 1),
@@ -114,12 +121,15 @@ export function loadLadenSettings(env: NodeJS.ProcessEnv): { laden: LadenSetting
     solarUpdateMs: number('SOLAR_UPDATE_MINUTES', 15, 1, 120) * 60_000,
     defaultReadyTime: isReadyTime(defaultReadyTime) ? defaultReadyTime : '06:00',
     defaultKiaTargetPct: number('KIA_DEFAULT_TARGET', 80, 10, 100),
+    taperFromPct: number('TAPER_FROM_PCT', 80, 50, 100),
+    taperFactor: number('TAPER_FACTOR', 2, 1, 5),
     cars: [
       {
         id: 'twingo',
         name: value('TWINGO_NAME') ?? 'Twingo',
         batteryWh: number('TWINGO_BATTERY_KWH', 22, 5, 200) * 1000,
         minCurrentA: number('TWINGO_MIN_CURRENT', 8, 6, 16),
+        maxCurrentA: number('TWINGO_MAX_CURRENT', 8, 6, 32),
         alwaysFull: true
       },
       {
@@ -127,6 +137,7 @@ export function loadLadenSettings(env: NodeJS.ProcessEnv): { laden: LadenSetting
         name: value('KIA_NAME') ?? 'Kia Niro',
         batteryWh: number('KIA_BATTERY_KWH', 64.8, 5, 200) * 1000,
         minCurrentA: number('KIA_MIN_CURRENT', 6, 6, 16),
+        maxCurrentA: number('KIA_MAX_CURRENT', chargerMax, 6, 32),
         socEntity: value('KIA_SOC_ENTITY') ?? 'sensor.niro_ev_battery_level',
         alwaysFull: false
       }

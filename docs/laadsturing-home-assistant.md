@@ -75,8 +75,12 @@ Optioneel, met de standaardwaarden:
 | `SOLAR_UPDATE_MINUTES` | `15` |
 | `DEFAULT_READY_TIME` | `06:00` |
 | `KIA_DEFAULT_TARGET` | `80` |
-| `TWINGO_BATTERY_KWH` / `TWINGO_MIN_CURRENT` / `TWINGO_NAME` | `22` / `8` / `Twingo` |
-| `KIA_BATTERY_KWH` / `KIA_MIN_CURRENT` / `KIA_NAME` | `64.8` / `6` / `Kia Niro` |
+| `TWINGO_BATTERY_KWH` / `TWINGO_MIN_CURRENT` / `TWINGO_MAX_CURRENT` / `TWINGO_NAME` | `22` / `8` / `8` / `Twingo` |
+| `KIA_BATTERY_KWH` / `KIA_MIN_CURRENT` / `KIA_MAX_CURRENT` / `KIA_NAME` | `64.8` / `6` / `CHARGER_MAX_CURRENT` / `Kia Niro` |
+| `TAPER_FROM_PCT` / `TAPER_FACTOR` | `80` / `2` (boven 80% telt elke kWh bij de planning dubbel, omdat de auto daar langzamer laadt) |
+
+De Twingo heeft geen koppeling in Home Assistant. In de app zet je met de schuif "Twingo staat nu op …%" hoe vol hij is.
+De app telt daarna de geladen kWh van de Zaptec erbij en toont de geschatte stand met ≈. Zonder invoer rekent hij met een lege accu.
 
 **Ontwikkelen naast de echte installatie:** zet `POLLING_ENABLED=false`. De app leest Home Assistant dan wel uit,
 maar verandert nooit iets aan de lader. In de log staat dan "dry run: would set … A".
