@@ -46,7 +46,8 @@ describe('HTTP routes (Hono app, no network)', () => {
     const res = await app.request('/api/health');
     expect(res.status).toBe(200);
     const body: any = await res.json();
-    expect(body.data).toEqual({ status: 'ok', version: expect.any(String), dataWritable: true, lastPollAt: null, lastPollOk: null });
+    expect(body.data).toEqual({ status: 'ok', version: expect.any(String),
+      buildTime: null, dataWritable: true, lastPollAt: null, lastPollOk: null });
   });
 
   it('rejects an API call without a key', async () => {
