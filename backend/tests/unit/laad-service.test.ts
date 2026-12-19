@@ -223,4 +223,20 @@ describe('LaadService', () => {
     expect((await service.view(HH)).directCurrentA).toBe(13);
     await expect(service.choose(HH, { directCurrentA: 7 })).rejects.toThrow(/tussen 8 en 13 A/);
   });
+
+  it('puts the Direct current back to full on a new plug-in or another mode', async () => {
+    const states = base('connected_charging');
+    const { service } = setup(states, null);
+    await service.choose(HH, { car: 'kia', mode: 'direct', kiaTargetPct: 80 });
+    await service.choose(HH, { directCurrentA: 7 });
+    await service.choose(HH, { mode: 'goedkoop' });
+    await service.choose(HH, { mode: 'direct' });
+    expect((await service.view(HH)).directCurrentA).toBe(13);
+    await service.choose(HH, { directCurrentA: 7 });
+    states['sensor.zaptec_lader_opladermodus'] = 'disconnected';
+    await service.tick(HH);
+    states['sensor.zaptec_lader_opladermodus'] = 'connected_charging';
+    await service.tick(HH);
+    expect((await service.view(HH)).directCurrentA).toBe(13);
+  });
 });

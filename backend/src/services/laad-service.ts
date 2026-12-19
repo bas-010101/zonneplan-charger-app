@@ -156,6 +156,8 @@ export class LaadService {
           throw new LaadChoiceError(`Vandaag en morgen wordt nergens ${(this.deps.settings.solarMinPeakW / 1000).toFixed(1).replace('.', ',')} kW zon voorspeld.`);
         }
         if (sessie.mode !== choice.mode) changes.push(modeName(choice.mode as LaadModus, sessie.readyTime));
+        // A lower Direct current holds only while Direct stays chosen: next time Direct is full power again
+        if (sessie.mode !== choice.mode) sessie.directCurrentA = {};
         sessie.mode = choice.mode as LaadModus;
       }
       if (choice.kiaTargetPct !== undefined) {
@@ -335,13 +337,14 @@ export class LaadService {
         actionToken: newActionToken(apiKeyHash),
         pausedByApp: false,
         resumeRequested: false,
-        lastResumeAt: null
+        lastResumeAt: null,
+        directCurrentA: {}
       });
       // Uit holds for one plug-in only: a car plugged in later should charge again
       if (sessie.mode === 'uit') sessie.mode = 'goedkoop';
       this.deps.log?.(`[LADEN] plugged in (${readings.chargerMode}); car=${sessie.car} mode=${sessie.mode}`);
     } else if (!connected && sessie.connected) {
-      Object.assign(sessie, { connected: false, plannedSlots: [], plannedForWh: null, solarSamples: [], done: false, socInputPct: null, socInputAtWh: null, actionToken: null });
+      Object.assign(sessie, { connected: false, plannedSlots: [], plannedForWh: null, solarSamples: [], done: false, socInputPct: null, socInputAtWh: null, actionToken: null, directCurrentA: {} });
       this.deps.log?.('[LADEN] unplugged');
       // Leave the charger usable without the app: full current again
       await this.applyCurrent(apiKeyHash, sessie, settings.maxCurrentA, now);
