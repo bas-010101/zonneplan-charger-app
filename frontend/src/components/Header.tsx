@@ -37,7 +37,10 @@ export default function Header() {
             <Zap className="w-4 h-4 fill-white" aria-hidden="true" />
           </div>
           <div>
-            <span className="font-bold text-base tracking-tight text-slate-900 dark:text-slate-100 block leading-tight">Laadplanner</span>
+            <span className="font-bold text-base tracking-tight text-slate-900 dark:text-slate-100 leading-tight flex items-baseline gap-1.5">
+              Laadplanner
+              <span className="text-[0.625rem] font-medium tracking-normal text-slate-500 dark:text-slate-400 tabular-nums">{__APP_VERSION__}</span>
+            </span>
             {status.text && (
               <span className="text-[0.6875rem] text-slate-500 dark:text-slate-400 font-medium flex items-center gap-1.5">
                 <span className={`w-1.5 h-1.5 rounded-full ${DOT_CLASS[status.dot]} ${status.pulse ? 'motion-safe:animate-pulse' : ''}`} aria-hidden="true" />

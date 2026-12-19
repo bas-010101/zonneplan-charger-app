@@ -5,6 +5,8 @@ interface ImportMetaEnv {
   readonly VITE_BACKEND_URL?: string;
 }
 
+declare const __APP_VERSION__: string;
+
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
