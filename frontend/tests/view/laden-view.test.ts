@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { kw, slotRanges } from '../../src/view/laden-view';
+import { kw, slotRanges, isCharging } from '../../src/view/laden-view';
 
 describe('laden-view', () => {
   it('merges adjacent quarters into Dutch time ranges', () => {
@@ -19,5 +19,15 @@ describe('solarPeakText', () => {
     expect(solarPeakText(1800, '2026-12-20T12:30:00Z', now)).toBe('Piek 1,8 kW morgen 13:30');
     expect(solarPeakText(1600, '2026-12-19T11:00:00Z', now)).toBe('Piek 1,6 kW vandaag 12:00');
     expect(solarPeakText(null, null, now)).toBeNull();
+  });
+});
+
+describe('isCharging', () => {
+  const view = (chargerMode: string | null, chargePowerW: number | null, connected = true) => ({ connected, readings: { chargerMode, chargePowerW } });
+  it('follows the Zaptec mode or the power drawn', () => {
+    expect(isCharging(view('connected_charging', 0))).toBe(true);
+    expect(isCharging(view('connected_requesting', 4100))).toBe(true);
+    expect(isCharging(view('connected_finished', 0))).toBe(false);
+    expect(isCharging(view('connected_charging', 0, false))).toBe(false);
   });
 });

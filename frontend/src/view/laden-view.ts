@@ -15,6 +15,12 @@ export function slotRanges(slots: LaadSlot[]): string[] {
 }
 
 /** "4,1 kW" with a Dutch decimal comma */
+/** The Zaptec is charging: it says so, or the car draws real power */
+export function isCharging(view: { connected: boolean; readings: { chargerMode: string | null; chargePowerW: number | null } | null }): boolean {
+  if (!view.connected || !view.readings) return false;
+  return view.readings.chargerMode === 'connected_charging' || (view.readings.chargePowerW ?? 0) > 100;
+}
+
 export function kw(watts: number | null | undefined): string {
   if (watts === null || watts === undefined) return '–';
   return `${(watts / 1000).toFixed(1).replace('.', ',')} kW`;

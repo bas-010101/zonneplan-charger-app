@@ -1,4 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
+import { isCharging, kw } from '../view/laden-view';
 import { Moon, Settings, Sun, Zap } from 'lucide-react';
 import { useHouseholdData } from '../data/HouseholdDataProvider';
 import { headerCarStatus } from '../view/home-view';
@@ -24,7 +25,9 @@ export default function Header() {
       ? { dot: 'none' as const, text: null, pulse: false }
       : laden
         ? laden.connected
-          ? { dot: 'green' as const, text: 'Auto aangesloten', pulse: (laden.readings?.chargePowerW ?? 0) > 100 }
+          ? isCharging(laden)
+            ? { dot: 'green' as const, text: `Laadt · ${kw(laden.readings?.chargePowerW)}`, pulse: true }
+            : { dot: 'green' as const, text: 'Auto aangesloten', pulse: false }
           : { dot: 'grey' as const, text: 'Geen auto aangesloten', pulse: false }
         : headerCarStatus(plan, link);
   const onSettings = pathname === '/settings' || pathname === '/zonneplan';

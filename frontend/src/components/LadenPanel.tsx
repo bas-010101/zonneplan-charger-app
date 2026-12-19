@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BatteryCharging, Car, Clock, Plug, Power, Sun, Zap } from 'lucide-react';
 import { CarId, LaadModus, LaadView, putLaden } from '../services/api-client';
-import { kw, kwh, slotRanges, solarPeakText } from '../view/laden-view';
+import { isCharging, kw, kwh, slotRanges, solarPeakText } from '../view/laden-view';
 
 const MODES: { id: LaadModus; label: string; sub: string; icon: JSX.Element }[] = [
   { id: 'zon', label: 'Rustig op zon', sub: 'Vanaf 1,5 kW over', icon: <Sun className="w-4 h-4" aria-hidden="true" /> },
@@ -34,7 +34,7 @@ export default function LadenPanel({ view, onChange }: { view: LaadView; onChang
 
   const car = view.cars.find((c) => c.id === view.car);
   const r = view.readings;
-  const charging = (r?.chargePowerW ?? 0) > 100;
+  const charging = isCharging(view);
 
   async function choose(choice: Parameters<typeof putLaden>[0]) {
     setBusy(true);
@@ -52,7 +52,26 @@ export default function LadenPanel({ view, onChange }: { view: LaadView; onChang
 
   return (
     <div className="space-y-4">
-      <section className={card} aria-live="polite">
+      <section
+        className={charging ? `${card} !border-emerald-500 ring-2 ring-emerald-500/40 dark:!border-emerald-500` : card}
+        aria-live="polite"
+      >
+        {charging && (
+          <div className="-mx-5 -mt-5 mb-4 rounded-t-2xl bg-emerald-600 text-white px-5 py-3 flex items-center gap-3">
+            <span className="relative flex w-3 h-3" aria-hidden="true">
+              <span className="absolute inline-flex w-full h-full rounded-full bg-white opacity-75 motion-safe:animate-ping" />
+              <span className="relative inline-flex w-3 h-3 rounded-full bg-white" />
+            </span>
+            <div className="flex-1">
+              <div className="font-bold">Zaptec laadt</div>
+              <div className="text-xs text-emerald-50">
+                {kw(r?.chargePowerW)}
+                {view.currentA ? ` · ${view.currentA} A` : ''} · {kwh(r?.sessionEnergyWh)} deze sessie
+              </div>
+            </div>
+            <BatteryCharging className="w-6 h-6 motion-safe:animate-pulse" aria-hidden="true" />
+          </div>
+        )}
         <div className="flex items-center gap-3">
           <div
             className={`w-10 h-10 rounded-full flex items-center justify-center ${
