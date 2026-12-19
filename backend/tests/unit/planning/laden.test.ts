@@ -1,0 +1,120 @@
+import { loadLadenSettings } from '../../../src/config/laden-settings';
+import {
+  availableForCar,
+  energyNeededWh,
+  nextReadyTime,
+  pickCheapestSlots,
+  solarCurrent,
+  solarWorthIt,
+  forecastPeak,
+  estimatedSoc,
+  planningEnergyWh,
+  targetReached
+} from '../../../src/planning/laden';
+
+const settings = loadLadenSettings({ HA_URL: 'http://ha:8123', HA_TOKEN: 't' }).laden!;
+const twingo = settings.cars.find((c) => c.id === 'twingo')!;
+const kia = settings.cars.find((c) => c.id === 'kia')!;
+const setup = { phases: 3, voltage: 230, maxCurrentA: 13 };
+
+describe('nextReadyTime', () => {
+  it('is today when the time is still ahead, otherwise tomorrow (Dutch time)', () => {
+    expect(nextReadyTime('06:00', new Date('2026-12-18T04:00:00Z')).toISOString()).toBe('2026-12-18T05:00:00.000Z');
+    expect(nextReadyTime('06:00', new Date('2026-12-18T21:00:00Z')).toISOString()).toBe('2026-12-19T05:00:00.000Z');
+  });
+});
+
+describe('energyNeededWh', () => {
+  it('uses the state of charge for the Kia', () => {
+    // 80% - 35% of 64.8 kWh / 0.9
+    expect(energyNeededWh(kia, 80, 35, 0, 0.9)).toBe(32400);
+  });
+  it('assumes an empty battery for the Twingo, minus what this session delivered', () => {
+    expect(energyNeededWh(twingo, 80, null, 4000, 0.9)).toBe(Math.round(22000 / 0.9 - 4000));
+  });
+  it('reports a reached target only for a car with a known state of charge', () => {
+    expect(targetReached(kia, 80, 80)).toBe(true);
+    expect(targetReached(kia, 80, 79)).toBe(false);
+    expect(targetReached(twingo, 80, 100)).toBe(false);
+  });
+});
+
+describe('pickCheapestSlots', () => {
+  const start = Date.parse('2026-12-18T22:00:00Z');
+  const prices = [5, 3, 9, 1, 3, 7].map((price, i) => ({
+    start: new Date(start + i * 900_000).toISOString(),
+    end: new Date(start + (i + 1) * 900_000).toISOString(),
+    price
+  }));
+
+  it('takes the cheapest quarters until the energy is covered, in time order', () => {
+    // 8970 W for a quarter = 2242 Wh; 4000 Wh needs two quarters: prices 1 and 3 (the earlier 3)
+    const slots = pickCheapestSlots(prices, new Date(start), new Date(start + 6 * 900_000), 4000, 8970);
+    expect(slots.map((s) => s.price)).toEqual([3, 1]);
+  });
+  it('ignores quarters after the deadline', () => {
+    const slots = pickCheapestSlots(prices, new Date(start), new Date(start + 3 * 900_000), 4000, 8970);
+    expect(slots.map((s) => s.price)).toEqual([5, 3]);
+  });
+  it('plans nothing when nothing is needed', () => {
+    expect(pickCheapestSlots(prices, new Date(start), new Date(start + 6 * 900_000), 0, 8970)).toEqual([]);
+  });
+});
+
+describe('solarCurrent', () => {
+  it('pauses below the start threshold', () => {
+    expect(solarCurrent(1400, 6, 1500, setup)).toBe(0);
+  });
+  it('charges at the car minimum between the threshold and the minimum power', () => {
+    expect(solarCurrent(1500, 6, 1500, setup)).toBe(6);
+    expect(solarCurrent(4000, 6, 1500, setup)).toBe(6);
+    expect(solarCurrent(5000, 8, 1500, setup)).toBe(8);
+  });
+  it('only goes up once the surplus covers more than the minimum, capped at the maximum', () => {
+    expect(solarCurrent(4830, 6, 1500, setup)).toBe(7);
+    expect(solarCurrent(20000, 6, 1500, setup)).toBe(13);
+  });
+});
+
+describe('availableForCar / solarWorthIt', () => {
+  it('adds what the car draws to the meter surplus', () => {
+    expect(availableForCar(1000, 0, 4140)).toBe(5140);
+    expect(availableForCar(0, 500, 0)).toBe(-500);
+    expect(availableForCar(null, null, 100)).toBeNull();
+  });
+  it('offers solar when a coming half hour reaches the minimum power, or when unknown', () => {
+    expect(solarWorthIt(1440, 1500)).toBe(false);
+    expect(solarWorthIt(1500, 1500)).toBe(true);
+    expect(solarWorthIt(null, 1500)).toBe(true);
+  });
+  it('finds the highest coming half hour in the Solcast forecasts, skipping the past', () => {
+    const today = [
+      { period_start: '2026-12-19T10:00:00+01:00', pv_estimate: 2.4 },
+      { period_start: '2026-12-19T13:00:00+01:00', pv_estimate: 0.4 }
+    ];
+    const tomorrow = [{ period_start: '2026-12-20T12:30:00+01:00', pv_estimate: 1.6 }];
+    expect(forecastPeak([today, tomorrow], new Date('2026-12-19T12:00:00Z'))).toEqual({ w: 1600, at: '2026-12-20T11:30:00.000Z' });
+    expect(forecastPeak([undefined, null], new Date())).toBeNull();
+  });
+});
+
+describe('Twingo state of charge and the slower last part', () => {
+  it('estimates from the entered value plus what was charged since', () => {
+    // 50% entered at 1 kWh into the session; 5.4 kWh later 4.86 kWh is in a 22 kWh battery = +22.1%
+    expect(estimatedSoc(twingo, null, { pct: 50, atWh: 1000 }, 6400, 0.9)).toBe(72.1);
+    expect(estimatedSoc(twingo, null, null, 6400, 0.9)).toBeNull();
+    expect(estimatedSoc(kia, 41, { pct: 10, atWh: 0 }, 0, 0.9)).toBe(41);
+  });
+  it('gives the part above 80% twice the time', () => {
+    const needed = energyNeededWh(twingo, 100, 50, 0, 0.9);
+    expect(needed).toBe(12222);
+    // 80..100% = 4.4 kWh / 0.9 counted once more
+    expect(planningEnergyWh(twingo, 100, needed, 0.9, 80, 2)).toBe(12222 + 4889);
+    // starting above 80%: only the remaining part is slow
+    expect(planningEnergyWh(twingo, 100, energyNeededWh(twingo, 100, 90, 0, 0.9), 0.9, 80, 2)).toBe(2 * 2444);
+  });
+  it('charges the Twingo at 8 A', () => {
+    expect(twingo.maxCurrentA).toBe(8);
+    expect(kia.maxCurrentA).toBe(13);
+  });
+});

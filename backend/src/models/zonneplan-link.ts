@@ -14,6 +14,8 @@ export interface ZonneplanLink {
   chargePoints: ChargePointRef[];
   vehicles: VehicleRef[];
   connectionUuid: string | null;
+  /** Connection whose prices the laadsturing uses; the charger's connection when there is one */
+  priceConnectionUuid: string | null;
   chargePointUuid: string | null;
   vehicleUuid: string | null;
   linkedAt: string;
@@ -31,6 +33,7 @@ export interface ZonneplanLinkRow extends StoredEntity {
   chargePointsJson: string;
   vehiclesJson: string;
   connectionUuid?: string;
+  priceConnectionUuid?: string;
   chargePointUuid?: string;
   vehicleUuid?: string;
   linkedAt: string;
@@ -62,6 +65,7 @@ export function toLinkRow(apiKeyHash: string, link: ZonneplanLink): ZonneplanLin
     linkedByDevice: link.linkedByDevice
   };
   if (link.connectionUuid) row.connectionUuid = link.connectionUuid;
+  if (link.priceConnectionUuid) row.priceConnectionUuid = link.priceConnectionUuid;
   if (link.chargePointUuid) row.chargePointUuid = link.chargePointUuid;
   if (link.vehicleUuid) row.vehicleUuid = link.vehicleUuid;
   if (link.expiredNotifiedAt) row.expiredNotifiedAt = link.expiredNotifiedAt;
@@ -79,6 +83,7 @@ export function fromLinkRow(row: ZonneplanLinkRow): ZonneplanLink {
     chargePoints: row.chargePointsJson ? JSON.parse(row.chargePointsJson) : [],
     vehicles: row.vehiclesJson ? JSON.parse(row.vehiclesJson) : [],
     connectionUuid: row.connectionUuid ?? null,
+    priceConnectionUuid: row.priceConnectionUuid ?? null,
     chargePointUuid: row.chargePointUuid ?? null,
     vehicleUuid: row.vehicleUuid ?? null,
     linkedAt: row.linkedAt,

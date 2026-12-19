@@ -20,6 +20,7 @@ function link(overrides: Partial<ZonneplanLink> = {}): ZonneplanLink {
     chargePoints: [{ connectionUuid: 'conn-1', chargePointUuid: 'cp-1', label: 'Laadpaal' }],
     vehicles: [{ vehicleUuid: 'veh-1', label: 'Auto' }],
     connectionUuid: 'conn-1',
+    priceConnectionUuid: 'conn-1',
     chargePointUuid: 'cp-1',
     vehicleUuid: 'veh-1',
     linkedAt: '2026-10-01T00:00:00.000Z',
