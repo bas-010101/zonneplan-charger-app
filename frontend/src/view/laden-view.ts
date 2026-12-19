@@ -24,3 +24,15 @@ export function kwh(wattHours: number | null | undefined): string {
   if (wattHours === null || wattHours === undefined) return '–';
   return `${(wattHours / 1000).toFixed(1).replace('.', ',')} kWh`;
 }
+
+const DAY = new Intl.DateTimeFormat('nl-NL', { weekday: 'long', timeZone: 'Europe/Amsterdam' });
+
+/** "piek 1,8 kW morgen 13:30" for the solar button; null without a forecast */
+export function solarPeakText(peakW: number | null | undefined, at: string | null | undefined, now = new Date()): string | null {
+  if (peakW === null || peakW === undefined || !at) return null;
+  const when = new Date(at);
+  const dayOf = (d: Date) => DAY.format(d);
+  const tomorrow = new Date(now.getTime() + 86_400_000);
+  const day = dayOf(when) === dayOf(now) ? 'vandaag' : dayOf(when) === dayOf(tomorrow) ? 'morgen' : dayOf(when);
+  return `Piek ${kw(peakW)} ${day} ${TIME.format(when)}`;
+}

@@ -11,7 +11,7 @@ Elke minuut leest de app uit Home Assistant:
 - de Zaptec: opladermodus, laadvermogen, energie van deze sessie, en de ID's van lader en installatie;
 - de P1-meter: vermogen van het net en terug naar het net;
 - de Kia: accupercentage;
-- Solcast: verwachte opbrengst voor de rest van vandaag en voor morgen.
+- Solcast: de verwachting per half uur (attribuut `detailedForecast`) voor vandaag en morgen.
 
 Daarna zet hij de beschikbare stroom van de Zaptec-installatie met `zaptec.limit_current`. Met 0 A pauzeert de lader.
 Wacht de lader op autorisatie (`connected_requesting`) terwijl er geladen moet worden, dan roept de app
@@ -23,7 +23,7 @@ zonder de app werkt.
 | Auto | Accu | Minimum | Doel |
 |---|---|---|---|
 | Twingo | 22 kWh | 8 A | altijd 100%. Er is geen accupercentage, dus de app rekent met een lege accu, en de auto stopt zelf als hij vol is |
-| Kia Niro | 64,8 kWh | 6 A | percentage met een schuif (standaard 80%). De app stopt zodra `sensor.niro_ev_battery_level` het doel haalt |
+| Kia Niro | 64,8 kWh | 6 A | percentage met een schuif (standaard 80%). De app stopt zodra `sensor.niro_ev_battery_level` het doel haalt; de laadlimiet in de auto zelf blijft ongewijzigd en Kia Connect werkt het percentage niet elke minuut bij |
 
 ### Modi
 
@@ -33,9 +33,9 @@ zonder de app werkt.
   - Meer over dan het minimum (4,1 kW bij 6 A, 5,5 kW bij 8 A op 3 fasen): de stroom gaat mee omhoog, tot 13 A.
 
   De stroom verandert hoogstens eens per 15 minuten, want Zaptec raadt niet vaker aan. Een Zaptec Go van de eerste
-  generatie kan niet naar 1 fase schakelen, dus het minimum is altijd 3 × 230 V × 6 A. De optie is niet te kiezen
-  als Solcast voor de rest van vandaag én voor morgen minder dan 1,5 kWh voorspelt. Staat de modus al aan, dan laadt
-  de app in dat geval de goedkoopste kwartieren.
+  generatie kan niet naar 1 fase schakelen, dus het minimum is altijd 3 × 230 V × 6 A. De optie is alleen te kiezen
+  als Solcast voor een komend half uur (rest van vandaag of morgen) minstens 1,5 kW voorspelt; de knop toont die
+  piek. Staat de modus al aan zonder zo'n moment, dan laadt de app de goedkoopste kwartieren.
 - **Goedkoopst**: de app rekent uit hoeveel kWh er nodig is en kiest de goedkoopste kwartieren tot de "klaar om"-tijd
   (standaard 06:00). De prijzen komen van Zonneplan, dus koppel in Instellingen het Zonneplan-account. Een laadpaal
   van Zonneplan is daarvoor niet nodig. Zonder prijzen laadt de app direct.
@@ -64,14 +64,14 @@ Optioneel, met de standaardwaarden:
 | `HA_ENTITY_SESSION_ENERGY` | `sensor.zaptec_lader_totale_laadsessie` (kWh) |
 | `HA_ENTITY_GRID_IMPORT` | `sensor.electricity_meter_energieverbruik` (kW) |
 | `HA_ENTITY_GRID_EXPORT` | `sensor.electricity_meter_energieproductie` (kW) |
-| `HA_ENTITY_FORECAST_TODAY` | `sensor.solcast_pv_forecast_resterende_voorspelling_vandaag` (kWh) |
-| `HA_ENTITY_FORECAST_TOMORROW` | `sensor.solcast_pv_forecast_voorspelling_morgen` (kWh) |
+| `HA_ENTITY_FORECAST_TODAY` | `sensor.solcast_pv_forecast_voorspelling_vandaag` (attribuut `detailedForecast`) |
+| `HA_ENTITY_FORECAST_TOMORROW` | `sensor.solcast_pv_forecast_voorspelling_morgen` (attribuut `detailedForecast`) |
 | `KIA_SOC_ENTITY` | `sensor.niro_ev_battery_level` |
 | `CHARGER_MAX_CURRENT` | `13` |
 | `CHARGER_PHASES` / `GRID_VOLTAGE` | `3` / `230` |
 | `CHARGE_EFFICIENCY` | `0.9` |
 | `SOLAR_START_W` | `1500` |
-| `SOLAR_MIN_FORECAST_KWH` | `1.5` |
+| `SOLAR_MIN_PEAK_KW` | `1.5` |
 | `SOLAR_UPDATE_MINUTES` | `15` |
 | `DEFAULT_READY_TIME` | `06:00` |
 | `KIA_DEFAULT_TARGET` | `80` |

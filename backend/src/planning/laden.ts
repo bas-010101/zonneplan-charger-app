@@ -121,8 +121,26 @@ export interface Decision {
   reason: string;
 }
 
-/** Enough sun forecast (rest of today or tomorrow) to offer the solar mode; unknown forecasts do not hide it */
-export function solarWorthIt(forecastTodayWh: number | null | undefined, forecastTomorrowWh: number | null | undefined, minWh: number): boolean {
-  const known = [forecastTodayWh, forecastTomorrowWh].filter((v): v is number => typeof v === 'number');
-  return known.length === 0 || Math.max(...known) >= minWh;
+/**
+ * Highest forecast solar power from now on, from Solcast's `detailedForecast` attribute
+ * (30-minute periods with `pv_estimate` in kW). Periods that have already ended are skipped.
+ */
+export function forecastPeak(detailedForecasts: unknown[], now: Date): { w: number; at: string } | null {
+  let best: { w: number; at: string } | null = null;
+  for (const detailed of detailedForecasts) {
+    if (!Array.isArray(detailed)) continue;
+    for (const period of detailed) {
+      const start = Date.parse(period?.period_start);
+      const kw = Number(period?.pv_estimate);
+      if (Number.isNaN(start) || !Number.isFinite(kw) || start + 30 * 60_000 <= now.getTime()) continue;
+      const w = Math.round(kw * 1000);
+      if (!best || w > best.w) best = { w, at: new Date(start).toISOString() };
+    }
+  }
+  return best;
+}
+
+/** Solar mode only when some coming half hour is forecast to reach minW; an unknown forecast does not hide it */
+export function solarWorthIt(peakW: number | null | undefined, minW: number): boolean {
+  return typeof peakW !== 'number' || peakW >= minW;
 }

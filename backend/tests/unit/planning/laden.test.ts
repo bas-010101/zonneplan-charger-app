@@ -6,6 +6,7 @@ import {
   pickCheapestSlots,
   solarCurrent,
   solarWorthIt,
+  forecastPeak,
   targetReached
 } from '../../../src/planning/laden';
 
@@ -79,9 +80,18 @@ describe('availableForCar / solarWorthIt', () => {
     expect(availableForCar(0, 500, 0)).toBe(-500);
     expect(availableForCar(null, null, 100)).toBeNull();
   });
-  it('offers solar when today or tomorrow reaches the minimum, or when unknown', () => {
-    expect(solarWorthIt(0, 1440, 1500)).toBe(false);
-    expect(solarWorthIt(0, 2200, 1500)).toBe(true);
-    expect(solarWorthIt(null, null, 1500)).toBe(true);
+  it('offers solar when a coming half hour reaches the minimum power, or when unknown', () => {
+    expect(solarWorthIt(1440, 1500)).toBe(false);
+    expect(solarWorthIt(1500, 1500)).toBe(true);
+    expect(solarWorthIt(null, 1500)).toBe(true);
+  });
+  it('finds the highest coming half hour in the Solcast forecasts, skipping the past', () => {
+    const today = [
+      { period_start: '2026-12-19T10:00:00+01:00', pv_estimate: 2.4 },
+      { period_start: '2026-12-19T13:00:00+01:00', pv_estimate: 0.4 }
+    ];
+    const tomorrow = [{ period_start: '2026-12-20T12:30:00+01:00', pv_estimate: 1.6 }];
+    expect(forecastPeak([today, tomorrow], new Date('2026-12-19T12:00:00Z'))).toEqual({ w: 1600, at: '2026-12-20T11:30:00.000Z' });
+    expect(forecastPeak([undefined, null], new Date())).toBeNull();
   });
 });

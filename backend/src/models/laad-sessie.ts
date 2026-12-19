@@ -12,9 +12,9 @@ export interface LaadReadings {
   gridImportW: number | null;
   gridExportW: number | null;
   socPct: number | null;
-  /** Solar forecast in Wh for the rest of today and for tomorrow */
-  forecastTodayWh?: number | null;
-  forecastTomorrowWh?: number | null;
+  /** Highest forecast solar power (W) for the rest of today and tomorrow, and the start of that half hour */
+  solarPeakW?: number | null;
+  solarPeakAt?: string | null;
 }
 
 /**

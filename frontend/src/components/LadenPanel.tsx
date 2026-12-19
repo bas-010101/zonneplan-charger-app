@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BatteryCharging, Car, Clock, Plug, Power, Sun, Zap } from 'lucide-react';
 import { CarId, LaadModus, LaadView, putLaden } from '../services/api-client';
-import { kw, kwh, slotRanges } from '../view/laden-view';
+import { kw, kwh, slotRanges, solarPeakText } from '../view/laden-view';
 
 const MODES: { id: LaadModus; label: string; sub: string; icon: JSX.Element }[] = [
   { id: 'zon', label: 'Rustig op zon', sub: 'Vanaf 1,5 kW over', icon: <Sun className="w-4 h-4" aria-hidden="true" /> },
@@ -154,7 +154,13 @@ export default function LadenPanel({ view, onChange }: { view: LaadView; onChang
                   {m.icon} {m.label}
                 </div>
                 <div className={`text-[11px] ${view.mode === m.id ? 'text-emerald-50' : 'text-slate-500'}`}>
-                  {m.id === 'goedkoop' ? `Vóór ${view.readyTime}` : disabled ? 'Te weinig zon voorspeld' : m.sub}
+                  {m.id === 'goedkoop'
+                    ? `Vóór ${view.readyTime}`
+                    : m.id === 'zon'
+                      ? disabled
+                        ? 'Geen 1,5 kW zon verwacht'
+                        : solarPeakText(r?.solarPeakW, r?.solarPeakAt) ?? m.sub
+                      : m.sub}
                 </div>
               </button>
             );

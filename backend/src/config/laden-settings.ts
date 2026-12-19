@@ -35,13 +35,13 @@ export interface LadenSettings {
     gridImport: string;
     /** sensor in kW: power fed back to the grid */
     gridExport: string;
-    /** sensor in kWh: solar forecast for the rest of today (Solcast) */
+    /** Solcast sensor for today, with the `detailedForecast` attribute */
     forecastToday: string;
-    /** sensor in kWh: solar forecast for tomorrow (Solcast) */
+    /** Solcast sensor for tomorrow, with the `detailedForecast` attribute */
     forecastTomorrow: string;
   };
-  /** The solar mode is only offered when the rest of today or tomorrow is forecast to give at least this much */
-  solarMinForecastWh: number;
+  /** The solar mode is only offered when some half hour of the rest of today or tomorrow is forecast to reach this power */
+  solarMinPeakW: number;
   /** Highest current per phase the charger may deliver */
   maxCurrentA: number;
   /** Number of phases the charger always uses (a Zaptec Go 1 cannot switch to one phase) */
@@ -102,10 +102,10 @@ export function loadLadenSettings(env: NodeJS.ProcessEnv): { laden: LadenSetting
       sessionEnergy: value('HA_ENTITY_SESSION_ENERGY') ?? 'sensor.zaptec_lader_totale_laadsessie',
       gridImport: value('HA_ENTITY_GRID_IMPORT') ?? 'sensor.electricity_meter_energieverbruik',
       gridExport: value('HA_ENTITY_GRID_EXPORT') ?? 'sensor.electricity_meter_energieproductie',
-      forecastToday: value('HA_ENTITY_FORECAST_TODAY') ?? 'sensor.solcast_pv_forecast_resterende_voorspelling_vandaag',
+      forecastToday: value('HA_ENTITY_FORECAST_TODAY') ?? 'sensor.solcast_pv_forecast_voorspelling_vandaag',
       forecastTomorrow: value('HA_ENTITY_FORECAST_TOMORROW') ?? 'sensor.solcast_pv_forecast_voorspelling_morgen'
     },
-    solarMinForecastWh: number('SOLAR_MIN_FORECAST_KWH', 1.5, 0, 200) * 1000,
+    solarMinPeakW: number('SOLAR_MIN_PEAK_KW', 1.5, 0, 50) * 1000,
     maxCurrentA: number('CHARGER_MAX_CURRENT', 13, 6, 32),
     phases: number('CHARGER_PHASES', 3, 1, 3),
     voltage: number('GRID_VOLTAGE', 230, 200, 250),

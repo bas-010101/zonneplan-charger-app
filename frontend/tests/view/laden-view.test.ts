@@ -11,3 +11,13 @@ describe('laden-view', () => {
     expect(kw(null)).toBe('–');
   });
 });
+
+describe('solarPeakText', () => {
+  it('names today or tomorrow with the Dutch time', async () => {
+    const { solarPeakText } = await import('../../src/view/laden-view');
+    const now = new Date('2026-12-19T09:00:00Z');
+    expect(solarPeakText(1800, '2026-12-20T12:30:00Z', now)).toBe('Piek 1,8 kW morgen 13:30');
+    expect(solarPeakText(1600, '2026-12-19T11:00:00Z', now)).toBe('Piek 1,6 kW vandaag 12:00');
+    expect(solarPeakText(null, null, now)).toBeNull();
+  });
+});

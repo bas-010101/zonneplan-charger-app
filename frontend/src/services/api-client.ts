@@ -271,8 +271,8 @@ export interface LaadView {
     gridImportW: number | null;
     gridExportW: number | null;
     socPct: number | null;
-    forecastTodayWh?: number | null;
-    forecastTomorrowWh?: number | null;
+    solarPeakW?: number | null;
+    solarPeakAt?: string | null;
   } | null;
   currentA: number | null;
   maxCurrentA: number;

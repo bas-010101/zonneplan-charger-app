@@ -11,6 +11,7 @@ import {
   energyNeededWh,
   inSlots,
   nextReadyTime,
+  forecastPeak,
   pickCheapestSlots,
   powerAt,
   solarWorthIt,
@@ -104,7 +105,7 @@ export class LaadService {
       if (choice.mode !== undefined) {
         if (!LAAD_MODI.includes(choice.mode as LaadModus)) throw new LaadChoiceError('Onbekende laadmodus.');
         if (choice.mode === 'zon' && sessie.mode !== 'zon' && !this.solarAvailable(sessie)) {
-          throw new LaadChoiceError('Te weinig zon voorspeld voor vandaag en morgen.');
+          throw new LaadChoiceError(`Vandaag en morgen wordt nergens ${(this.deps.settings.solarMinPeakW / 1000).toFixed(1).replace('.', ',')} kW zon voorspeld.`);
         }
         if (sessie.mode !== choice.mode) changes.push(modeName(choice.mode as LaadModus, sessie.readyTime));
         sessie.mode = choice.mode as LaadModus;
@@ -210,8 +211,10 @@ export class LaadService {
         gridImportW: kw(imp),
         gridExportW: kw(exp),
         socPct: numericState(soc),
-        forecastTodayWh: kw(fcToday),
-        forecastTomorrowWh: kw(fcTomorrow)
+        ...(() => {
+          const peak = forecastPeak([fcToday?.attributes?.detailedForecast, fcTomorrow?.attributes?.detailedForecast], now);
+          return { solarPeakW: peak?.w ?? null, solarPeakAt: peak?.at ?? null };
+        })()
       };
     } catch (error: any) {
       sessie.lastError = error?.message ?? String(error);
@@ -401,7 +404,7 @@ export class LaadService {
 
   private solarAvailable(sessie: LaadSessie): boolean {
     const r = sessie.lastReadings;
-    return solarWorthIt(r?.forecastTodayWh, r?.forecastTomorrowWh, this.deps.settings.solarMinForecastWh);
+    return solarWorthIt(r?.solarPeakW, this.deps.settings.solarMinPeakW);
   }
 
   private car(id: CarId): CarConfig {

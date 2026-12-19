@@ -5,14 +5,14 @@ import { HomeAssistantClient } from '../../src/clients/home-assistant-client';
 
 const HH = 'household';
 
-function setup(states: Record<string, string>, prices: any[] | null = []) {
+function setup(states: Record<string, string>, prices: any[] | null = [], attributes: Record<string, any> = {}) {
   const settings = loadLadenSettings({ HA_URL: 'http://ha:8123', HA_TOKEN: 't' }).laden!;
   const calls: { service: string; data: any }[] = [];
   const notes: string[] = [];
   const ha = {
     getState: jest.fn(async (id: string) => {
       if (id === settings.entities.chargerInfo) return { entity_id: id, state: 'on', attributes: { id: 'charger-1', installation_id: 'inst-1' } };
-      return id in states ? { entity_id: id, state: states[id], attributes: {} } : null;
+      return id in states ? { entity_id: id, state: states[id], attributes: attributes[id] ?? {} } : null;
     }),
     callService: jest.fn(async (domain: string, service: string, data: any) => {
       calls.push({ service: `${domain}.${service}`, data });
@@ -37,7 +37,7 @@ const base = (mode: string) => ({
   'sensor.electricity_meter_energieverbruik': '0.3',
   'sensor.electricity_meter_energieproductie': '0',
   'sensor.niro_ev_battery_level': '35',
-  'sensor.solcast_pv_forecast_resterende_voorspelling_vandaag': '0',
+  'sensor.solcast_pv_forecast_voorspelling_vandaag': '2',
   'sensor.solcast_pv_forecast_voorspelling_morgen': '3'
 });
 
@@ -85,9 +85,10 @@ describe('LaadService', () => {
   });
 
   it('refuses the solar mode when too little sun is forecast', async () => {
-    const { service } = setup({ ...base('disconnected'), 'sensor.solcast_pv_forecast_voorspelling_morgen': '1.4' });
-    await service.tick(HH);
-    await expect(service.choose(HH, { mode: 'zon' })).rejects.toThrow(/Te weinig zon/);
+    const weak = { detailedForecast: [{ period_start: '2026-12-20T12:30:00+01:00', pv_estimate: 1.2 }] };
+    const { service } = setup(base('disconnected'), [], { 'sensor.solcast_pv_forecast_voorspelling_morgen': weak });
+    await service.tick(HH, new Date('2026-12-19T13:00:00Z'));
+    await expect(service.choose(HH, { mode: 'zon' })).rejects.toThrow(/nergens 1,5 kW zon/);
     expect((await service.view(HH)).solarAvailable).toBe(false);
   });
 
