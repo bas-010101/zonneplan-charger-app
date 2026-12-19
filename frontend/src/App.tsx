@@ -2,6 +2,7 @@ import { ReactNode } from 'react';
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { isSetupComplete } from './services/local-storage';
 import { HouseholdDataProvider } from './data/HouseholdDataProvider';
+import { LadenProvider } from './data/LadenProvider';
 import Header from './components/Header';
 import SetupPage from './pages/SetupPage';
 import SchedulePage from './pages/SchedulePage';
@@ -28,10 +29,12 @@ function HouseholdShell() {
   if (!isSetupComplete()) return <Navigate to="/setup" replace />;
   return (
     <HouseholdDataProvider>
-      <Header />
-      <main className="flex-1 pb-24 safe-bottom">
-        <Outlet />
-      </main>
+      <LadenProvider>
+        <Header />
+        <main className="flex-1 pb-24 safe-bottom">
+          <Outlet />
+        </main>
+      </LadenProvider>
     </HouseholdDataProvider>
   );
 }

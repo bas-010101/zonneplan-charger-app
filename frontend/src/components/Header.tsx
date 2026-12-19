@@ -2,6 +2,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { Moon, Settings, Sun, Zap } from 'lucide-react';
 import { useHouseholdData } from '../data/HouseholdDataProvider';
 import { headerCarStatus } from '../view/home-view';
+import { useLaden } from '../data/LadenProvider';
 import { useTheme } from '../theme';
 
 const DOT_CLASS = {
@@ -16,7 +17,16 @@ export default function Header() {
   const { plan, link } = useHouseholdData();
   const { pathname } = useLocation();
   const { theme, toggle } = useTheme();
-  const status = headerCarStatus(plan, link);
+  const laden = useLaden().view;
+  // With the laadsturing the Zonneplan charger is not used: show the Zaptec's state, or nothing while loading
+  const status =
+    laden === undefined
+      ? { dot: 'none' as const, text: null, pulse: false }
+      : laden
+        ? laden.connected
+          ? { dot: 'green' as const, text: 'Auto aangesloten', pulse: (laden.readings?.chargePowerW ?? 0) > 100 }
+          : { dot: 'grey' as const, text: 'Geen auto aangesloten', pulse: false }
+        : headerCarStatus(plan, link);
   const onSettings = pathname === '/settings' || pathname === '/zonneplan';
 
   return (
