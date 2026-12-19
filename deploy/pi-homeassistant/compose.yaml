@@ -3,7 +3,12 @@
 # Gebruik: cp .env.example .env, vul in, mkdir data, dan: docker compose up -d --build
 services:
   app:
-    build: ../..
+    build:
+      context: ../..
+      # Set by bijwerken.sh, shown next to the title in the app
+      args:
+        VERSION: ${APP_VERSION:-dev}
+        BUILD_TIME: ${BUILD_TIME:-}
     image: zonneplan-charger:ha
     env_file: .env
     environment:

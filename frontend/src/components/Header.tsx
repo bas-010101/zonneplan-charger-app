@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { isCharging, kw } from '../view/laden-view';
 import { Moon, Settings, Sun, Zap } from 'lucide-react';
@@ -17,6 +18,17 @@ const DOT_CLASS = {
 export default function Header() {
   const { plan, link } = useHouseholdData();
   const { pathname } = useLocation();
+  // The server's version (commit + build time) when it has one, else this bundle's own build moment
+  const [version, setVersion] = useState(__APP_VERSION__);
+  useEffect(() => {
+    fetch('/api/health')
+      .then((res) => res.json())
+      .then((json) => {
+        const v = json?.data?.version;
+        if (typeof v === 'string' && v !== 'dev') setVersion(json.data.buildTime ? `${v} · ${json.data.buildTime}` : v);
+      })
+      .catch(() => undefined);
+  }, []);
   const { theme, toggle } = useTheme();
   const laden = useLaden().view;
   // With the laadsturing the Zonneplan charger is not used: show the Zaptec's state, or nothing while loading
@@ -42,7 +54,7 @@ export default function Header() {
           <div>
             <span className="font-bold text-base tracking-tight text-slate-900 dark:text-slate-100 leading-tight flex items-baseline gap-1.5">
               Laadplanner
-              <span className="text-[0.625rem] font-medium tracking-normal text-slate-500 dark:text-slate-400 tabular-nums">{__APP_VERSION__}</span>
+              <span className="text-[0.625rem] font-medium tracking-normal text-slate-500 dark:text-slate-400 tabular-nums">{version}</span>
             </span>
             {status.text && (
               <span className="text-[0.6875rem] text-slate-500 dark:text-slate-400 font-medium flex items-center gap-1.5">

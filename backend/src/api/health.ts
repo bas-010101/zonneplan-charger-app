@@ -25,6 +25,7 @@ export async function getHealth(_req: HttpRequest, context: InvocationContext): 
     jsonBody: successResponse({
       status: dataWritable ? 'ok' : 'degraded',
       version: process.env.APP_VERSION || 'dev',
+      buildTime: process.env.BUILD_TIME || null,
       dataWritable,
       lastPollAt: pollState.lastPollAt,
       lastPollOk: pollState.lastPollOk
