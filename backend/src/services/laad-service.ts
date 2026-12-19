@@ -180,6 +180,7 @@ export class LaadService {
       // A new choice may change the current at once, also in solar mode, and may make a finished session go on
       sessie.lastSetAt = null;
       sessie.done = false;
+      sessie.resumeRequested = sessie.mode !== 'uit';
       sessie.plannedSlots = [];
       sessie.plannedForWh = null;
       sessie.changedByName = choice.deviceName ?? null;
@@ -321,7 +322,10 @@ export class LaadService {
         socInputAtWh: sessie.socInputPct !== null ? 0 : null,
         chargingSeen: false,
         fullNotified: false,
-        actionToken: newActionToken(apiKeyHash)
+        actionToken: newActionToken(apiKeyHash),
+        pausedByApp: false,
+        resumeRequested: false,
+        lastResumeAt: null
       });
       this.deps.log?.(`[LADEN] plugged in (${readings.chargerMode}); car=${sessie.car} mode=${sessie.mode}`);
     } else if (!connected && sessie.connected) {
@@ -353,6 +357,11 @@ export class LaadService {
         await this.applyCurrent(apiKeyHash, sessie, decision.currentA, now);
       }
       if (decision.currentA > 0 && readings.chargerMode === 'connected_requesting') await this.authorize(sessie, now);
+      // A charger in "finished" does not start by itself after a pause or a new choice: press resume
+      if (decision.currentA > 0 && readings.chargerMode === 'connected_finished' && (sessie.pausedByApp || sessie.resumeRequested)) {
+        await this.resume(sessie, now);
+      }
+      sessie.resumeRequested = false;
     } else if (sessie.lastCurrentA !== settings.maxCurrentA) {
       await this.applyCurrent(apiKeyHash, sessie, settings.maxCurrentA, now);
     }
@@ -504,6 +513,7 @@ export class LaadService {
       this.deps.log?.(`[LADEN] current ${sessie.lastCurrentA ?? '-'} → ${currentA} A`);
       sessie.lastCurrentA = currentA;
       sessie.lastSetAt = now.toISOString();
+      if (currentA === 0 && sessie.connected) sessie.pausedByApp = true;
     } catch (error: any) {
       sessie.lastError = `Stroom instellen mislukt: ${error?.message ?? error}`;
       this.deps.log?.(`[LADEN] ${sessie.lastError}`);
@@ -525,6 +535,22 @@ export class LaadService {
       this.deps.log?.('[LADEN] authorised the session');
     } catch (error: any) {
       this.deps.log?.(`[LADEN] authorising failed: ${error?.message ?? error}`);
+    }
+  }
+
+  /** Press the charger's resume button, at most every 10 minutes */
+  private async resume(sessie: LaadSessie, now: Date) {
+    if (sessie.lastResumeAt && now.getTime() - Date.parse(sessie.lastResumeAt) < AUTHORIZE_RETRY_MS) return;
+    sessie.lastResumeAt = now.toISOString();
+    if (this.deps.dryRun) {
+      this.deps.log?.('[LADEN] dry run: would resume charging');
+      return;
+    }
+    try {
+      await this.deps.ha.callService('button', 'press', { entity_id: this.deps.settings.entities.resumeButton });
+      this.deps.log?.('[LADEN] pressed resume charging');
+    } catch (error: any) {
+      this.deps.log?.(`[LADEN] resume failed: ${error?.message ?? error}`);
     }
   }
 

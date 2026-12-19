@@ -67,6 +67,7 @@ Optioneel, met de standaardwaarden:
 | `HA_ENTITY_FORECAST_TODAY` | `sensor.solcast_pv_forecast_voorspelling_vandaag` (attribuut `detailedForecast`) |
 | `HA_ENTITY_FORECAST_TOMORROW` | `sensor.solcast_pv_forecast_voorspelling_morgen` (attribuut `detailedForecast`) |
 | `KIA_SOC_ENTITY` | `sensor.niro_ev_battery_level` |
+| `HA_ENTITY_RESUME_BUTTON` | `button.zaptec_lader_hervat_het_opladen` (ingedrukt als de lader op "klaar" staat na een pauze of een nieuwe keuze) |
 | `CHARGER_MAX_CURRENT` | `13` |
 | `CHARGER_PHASES` / `GRID_VOLTAGE` | `3` / `230` |
 | `CHARGE_EFFICIENCY` | `0.9` |

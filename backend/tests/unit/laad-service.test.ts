@@ -171,4 +171,29 @@ describe('LaadService', () => {
     await service.tick(HH);
     expect(notes.some((n) => n.includes('is klaar'))).toBe(false);
   });
+
+  it('presses resume when Direct is chosen while the charger says finished, once', async () => {
+    const { calls, service } = setup(base('connected_finished'), null);
+    await service.tick(HH, new Date('2026-12-19T16:59:00Z'));
+    await service.choose(HH, { car: 'twingo', mode: 'direct' }, new Date('2026-12-19T17:00:00Z'));
+    await service.tick(HH, new Date('2026-12-19T17:20:00Z'));
+    expect(calls.filter((c) => c.service === 'button.press')).toEqual([
+      { service: 'button.press', data: { entity_id: 'button.zaptec_lader_hervat_het_opladen' } }
+    ]);
+  });
+
+  it('resumes a finished charger after the app paused it for a cheap quarter', async () => {
+    const start = Date.parse('2026-12-18T22:00:00Z');
+    const prices = [9, 1].map((price, i) => ({
+      start: new Date(start + i * 900_000).toISOString(),
+      end: new Date(start + (i + 1) * 900_000).toISOString(),
+      price
+    }));
+    const states = base('connected_requesting');
+    const { calls, service } = setup(states, prices);
+    await service.choose(HH, { car: 'kia', mode: 'goedkoop', kiaTargetPct: 37 }, new Date(start));
+    states['sensor.zaptec_lader_opladermodus'] = 'connected_finished';
+    await service.tick(HH, new Date(start + 900_000 + 60_000));
+    expect(calls.some((c) => c.service === 'button.press')).toBe(true);
+  });
 });

@@ -27,6 +27,8 @@ export interface LadenSettings {
   entities: {
     /** binary_sensor with the attributes `id` (charger) and `installation_id` */
     chargerInfo: string;
+    /** Button that makes a charger in "finished" start again */
+    resumeButton: string;
     /** sensor: disconnected / connected_requesting / connected_charging / connected_finished */
     chargerMode: string;
     /** sensor in W */
@@ -107,6 +109,7 @@ export function loadLadenSettings(env: NodeJS.ProcessEnv): { laden: LadenSetting
     haToken: haToken ?? '',
     entities: {
       chargerInfo: value('HA_ENTITY_CHARGER') ?? 'binary_sensor.zaptec_lader_charger',
+      resumeButton: value('HA_ENTITY_RESUME_BUTTON') ?? 'button.zaptec_lader_hervat_het_opladen',
       chargerMode: value('HA_ENTITY_CHARGER_MODE') ?? 'sensor.zaptec_lader_opladermodus',
       chargePower: value('HA_ENTITY_CHARGE_POWER') ?? 'sensor.zaptec_lader_laadvermogen',
       sessionEnergy: value('HA_ENTITY_SESSION_ENERGY') ?? 'sensor.zaptec_lader_totale_laadsessie',

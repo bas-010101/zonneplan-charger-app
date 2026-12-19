@@ -58,6 +58,11 @@ export interface LaadSessie {
   fullNotified: boolean;
   /** Secret for the choice buttons in this session's push messages; null when not plugged in */
   actionToken: string | null;
+  /** The app set 0 A this session (a pause), so a "finished" charger may need a resume to start again */
+  pausedByApp: boolean;
+  /** A choice was made: try one resume if the charger sits in "finished" */
+  resumeRequested: boolean;
+  lastResumeAt: string | null;
 }
 
 export interface LaadSessieRow extends StoredEntity {
@@ -89,7 +94,10 @@ export function defaultLaadSessie(defaults: { readyTime: string; kiaTargetPct: n
     changedByName: null,
     chargingSeen: false,
     fullNotified: false,
-    actionToken: null
+    actionToken: null,
+    pausedByApp: false,
+    resumeRequested: false,
+    lastResumeAt: null
   };
 }
 
