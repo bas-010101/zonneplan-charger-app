@@ -323,6 +323,8 @@ export class LaadService {
         resumeRequested: false,
         lastResumeAt: null
       });
+      // Uit holds for one plug-in only: a car plugged in later should charge again
+      if (sessie.mode === 'uit') sessie.mode = 'goedkoop';
       this.deps.log?.(`[LADEN] plugged in (${readings.chargerMode}); car=${sessie.car} mode=${sessie.mode}`);
     } else if (!connected && sessie.connected) {
       Object.assign(sessie, { connected: false, plannedSlots: [], plannedForWh: null, solarSamples: [], done: false, socInputPct: null, socInputAtWh: null, actionToken: null });
@@ -384,7 +386,8 @@ export class LaadService {
   private async decide(apiKeyHash: string, sessie: LaadSessie, car: CarConfig, readings: LaadReadings, now: Date): Promise<Decision | null> {
     const { settings } = this.deps;
     const setup = { phases: settings.phases, voltage: settings.voltage, maxCurrentA: Math.min(car.maxCurrentA, settings.maxCurrentA) };
-    if (sessie.mode === 'uit') return null;
+    // Uit: the household wants no charging now (unplugging gives the charger full current back)
+    if (sessie.mode === 'uit') return { currentA: 0, reason: 'Laden staat uit. Kies een andere modus om weer te laden.' };
 
     if (targetReached(car, sessie.kiaTargetPct, readings.socPct)) {
       sessie.done = true;
@@ -627,6 +630,6 @@ export function modeName(mode: LaadModus, readyTime: string): string {
     case 'direct':
       return 'Direct laden';
     case 'uit':
-      return 'Laadsturing uit';
+      return 'Laden uit';
   }
 }

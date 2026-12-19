@@ -203,4 +203,12 @@ describe('LaadService', () => {
     await service.choose(HH, { car: 'twingo', mode: 'direct' });
     expect((await service.view(HH)).readings?.chargePowerW).toBe(5400);
   });
+
+  it('stops charging when Uit is chosen', async () => {
+    const { calls, service } = setup({ ...base('connected_charging'), 'sensor.zaptec_lader_laadvermogen': '5400' }, null);
+    await service.choose(HH, { car: 'twingo', mode: 'direct' });
+    await service.choose(HH, { mode: 'uit' });
+    expect(calls.at(-1)).toEqual({ service: 'zaptec.limit_current', data: { installation_id: 'inst-1', available_current: 0 } });
+    expect(calls.some((c) => c.service === 'button.press')).toBe(false);
+  });
 });

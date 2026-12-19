@@ -7,7 +7,7 @@ const MODES: { id: LaadModus; label: string; sub: string; icon: JSX.Element }[] 
   { id: 'zon', label: 'Rustig op zon', sub: 'Vanaf 1,5 kW over', icon: <Sun className="w-4 h-4" aria-hidden="true" /> },
   { id: 'goedkoop', label: 'Goedkoopst', sub: 'Klaar op tijd', icon: <Clock className="w-4 h-4" aria-hidden="true" /> },
   { id: 'direct', label: 'Direct', sub: 'Vol vermogen', icon: <Zap className="w-4 h-4" aria-hidden="true" /> },
-  { id: 'uit', label: 'Uit', sub: 'Lader zelf', icon: <Power className="w-4 h-4" aria-hidden="true" /> }
+  { id: 'uit', label: 'Uit', sub: 'Laden stoppen', icon: <Power className="w-4 h-4" aria-hidden="true" /> }
 ];
 
 const card = 'bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/90 dark:border-slate-800 shadow-sm';
