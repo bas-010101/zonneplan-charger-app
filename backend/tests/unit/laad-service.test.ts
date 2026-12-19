@@ -126,7 +126,7 @@ describe('LaadService', () => {
     states['sensor.zaptec_lader_opladermodus'] = 'connected_requesting';
     await service.tick(HH);
     const extra = extras[notes.findIndex((n) => n.startsWith('Twingo aangesloten'))];
-    expect(extra.actions.map((a: any) => a.action)).toEqual(['direct', 'zon']); // no forecast read: the solar mode is not hidden
+    expect(extra.actions.map((a: any) => a.action)).toEqual(['direct', 'slim', 'zon']); // no forecast read: the solar mode is not hidden
     await expect(service.chooseByAction(`${HH}.wrong`, 'direct')).rejects.toThrow(/verlopen/);
     await service.chooseByAction(extra.actionToken, 'direct');
     expect((await service.view(HH)).mode).toBe('direct');
@@ -269,5 +269,45 @@ describe('LaadService', () => {
     await service.tick(HH);
     expect(calls.at(-1)?.data.available_current).toBe(0);
     expect((await service.view(HH)).reason).toMatch(/is op ≈ 80%/);
+  });
+
+  it('slim: counts on the forecast sun and plans only the rest from the grid', async () => {
+    // Kia 70% -> 80% = 7.2 kWh from the wall. Tomorrow 10:00-14:00 UTC 5 kW: 4 h * 3.6 kW = 14.4 kWh, but the ready time is 13:00 local
+    const forecast = {
+      detailedForecast: Array.from({ length: 8 }, (_, i) => ({ period_start: new Date(Date.parse('2026-12-20T09:00:00Z') + i * 1_800_000).toISOString(), pv_estimate: 5 }))
+    };
+    const now = new Date('2026-12-19T22:00:00Z');
+    const prices = Array.from({ length: 16 }, (_, i) => ({
+      start: new Date(now.getTime() + i * 900_000).toISOString(),
+      end: new Date(now.getTime() + (i + 1) * 900_000).toISOString(),
+      price: i === 0 ? 1 : 9
+    }));
+    const states = { ...base('connected_requesting'), 'sensor.niro_ev_battery_level': '70' };
+    const { calls, service } = setup(states, prices, { 'sensor.solcast_pv_forecast_voorspelling_morgen': forecast });
+    await service.tick(HH, now);
+    await service.choose(HH, { car: 'kia', mode: 'slim', kiaTargetPct: 80, readyTime: '13:00' }, now);
+    const view = await service.view(HH, now);
+    expect(view.expectedSolarKwh).toBe(10.8);
+    expect(view.plannedSlots).toEqual([]);
+    expect(calls.at(-1)?.data.available_current ?? 0).toBe(0);
+    expect(view.reason).toMatch(/Slim: 10,8 kWh zon verwacht vóór 13:00/);
+
+    // Kia target 100%: 30% = 21.6 kWh needed, the sun gives 10.8, the rest from the cheap first quarter onwards
+    await service.choose(HH, { kiaTargetPct: 100 }, now);
+    expect(calls.some((c) => c.service === 'zaptec.limit_current' && c.data.available_current === 13)).toBe(true);
+    expect((await service.view(HH, now)).reason).toMatch(/^Slim: laadt nu/);
+  });
+
+  it('always charges at full power below the price limit, also past the Kia target', async () => {
+    const now = new Date('2026-12-20T12:00:00Z');
+    const prices = [{ start: '2026-12-20T12:00:00Z', end: '2026-12-20T12:15:00Z', price: -200_000 }];
+    const states = { ...base('connected_charging'), 'sensor.niro_ev_battery_level': '85' };
+    const { calls, service } = setup(states, prices);
+    await service.choose(HH, { car: 'kia', mode: 'goedkoop', kiaTargetPct: 80 }, now);
+    expect(calls.at(-1)?.data.available_current).toBe(0);
+    await service.choose(HH, { cheapBelowEur: 0.05 }, now);
+    expect(calls.at(-1)?.data.available_current).toBe(13);
+    expect((await service.view(HH, now)).reason).toBe('Stroom kost nu -2 ct per kWh, onder je grens van 5 ct: laadt op vol vermogen.');
+    await expect(service.choose(HH, { cheapBelowEur: 3 })).rejects.toThrow(/tussen -1 en 1/);
   });
 });

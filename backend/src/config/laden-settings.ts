@@ -68,6 +68,9 @@ export interface LadenSettings {
   defaultKiaTargetPct: number;
   /** No "charging started" push from this hour until quietUntilHour (local time) */
   quietFromHour: number;
+  /** Slim mode: what the house uses itself (W) and how much of the Solcast forecast to count on */
+  houseBaseLoadW: number;
+  solarForecastFactor: number;
   quietUntilHour: number;
   cars: CarConfig[];
 }
@@ -130,6 +133,8 @@ export function loadLadenSettings(env: NodeJS.ProcessEnv): { laden: LadenSetting
     taperFromPct: number('TAPER_FROM_PCT', 80, 50, 100),
     taperFactor: number('TAPER_FACTOR', 2, 1, 5),
     quietFromHour: number('QUIET_FROM_HOUR', 22, 0, 23),
+    houseBaseLoadW: number('HOUSE_BASE_LOAD_W', 400, 0, 10000),
+    solarForecastFactor: number('SOLAR_FORECAST_FACTOR', 0.8, 0.1, 1.5),
     quietUntilHour: number('QUIET_UNTIL_HOUR', 6, 0, 23),
     cars: [
       {

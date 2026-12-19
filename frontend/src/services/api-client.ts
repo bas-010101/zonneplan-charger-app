@@ -245,7 +245,7 @@ export function resetSavings(): Promise<ApiResponse<SavingsView>> {
   });
 }
 
-export type LaadModus = 'zon' | 'goedkoop' | 'direct' | 'uit';
+export type LaadModus = 'slim' | 'zon' | 'goedkoop' | 'direct' | 'uit';
 export type CarId = 'twingo' | 'kia';
 
 export interface LaadSlot {
@@ -260,6 +260,8 @@ export interface LaadView {
   cars: { id: CarId; name: string; alwaysFull: boolean; batteryKwh: number; minCurrentA: number }[];
   car: CarId;
   directCurrentA: number;
+  cheapBelowEur: number | null;
+  expectedSolarKwh: number | null;
   mode: LaadModus;
   kiaTargetPct: number;
   readyTime: string;
@@ -295,6 +297,6 @@ export function getLaden(): Promise<ApiResponse<LaadView | { enabled: false }>> 
   return request('/api/laden');
 }
 
-export function putLaden(choice: { car?: CarId; mode?: LaadModus; kiaTargetPct?: number; readyTime?: string; socPct?: number | null; directCurrentA?: number }): Promise<ApiResponse<LaadView>> {
+export function putLaden(choice: { car?: CarId; mode?: LaadModus; kiaTargetPct?: number; readyTime?: string; socPct?: number | null; directCurrentA?: number; cheapBelowEur?: number | null }): Promise<ApiResponse<LaadView>> {
   return request('/api/laden', { method: 'PUT', body: JSON.stringify({ deviceId: getDeviceId(), ...choice }) });
 }

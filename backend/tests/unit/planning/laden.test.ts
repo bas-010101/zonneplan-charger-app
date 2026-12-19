@@ -8,6 +8,8 @@ import {
   solarWorthIt,
   forecastPeak,
   estimatedSoc,
+  expectedSolarWh,
+  priceNowEur,
   planningEnergyWh,
   targetReached
 } from '../../../src/planning/laden';
@@ -119,3 +121,25 @@ describe('Twingo state of charge and the slower last part', () => {
     expect(kia.maxCurrentA).toBe(13);
   });
 });
+
+describe('expectedSolarWh', () => {
+  const opts = { factor: 0.8, baseLoadW: 400, startW: 1500, maxW: 9000 };
+  it('counts usable half hours before the deadline only', () => {
+    const periods = [
+      { start: '2026-12-20T10:00:00Z', kw: 3 }, // 2.4 - 0.4 = 2 kW for 0.5 h = 1000 Wh
+      { start: '2026-12-20T10:30:00Z', kw: 2 }, // 1.2 kW: below the start level
+      { start: '2026-12-20T11:00:00Z', kw: 20 }, // capped at 9 kW, but only 15 minutes before the deadline
+      { start: '2026-12-20T12:00:00Z', kw: 5 } // after the deadline
+    ];
+    expect(expectedSolarWh(periods, new Date('2026-12-20T09:00:00Z'), new Date('2026-12-20T11:15:00Z'), opts)).toBe(1000 + 2250);
+  });
+});
+
+describe('priceNowEur', () => {
+  it('finds the current quarter in euro', () => {
+    const prices = [{ start: '2026-12-20T10:00:00Z', end: '2026-12-20T10:15:00Z', price: -150_000 }];
+    expect(priceNowEur(prices, new Date('2026-12-20T10:05:00Z'))).toBe(-0.015);
+    expect(priceNowEur(prices, new Date('2026-12-20T10:20:00Z'))).toBeNull();
+  });
+});
+

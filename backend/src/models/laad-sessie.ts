@@ -31,6 +31,8 @@ export interface LaadSessie {
   readyTime: string;
   /** Current for the Direct mode per car, chosen in the app; missing = the charger's maximum */
   directCurrentA: Partial<Record<CarId, number>>;
+  /** Always charge at full power when the quarter's price (€/kWh incl. tax) is at or below this; null = off */
+  cheapBelowEur: number | null;
 
   connected: boolean;
   sessionStartedAt: string | null;
@@ -69,6 +71,8 @@ export interface LaadSessie {
   /** A choice was made: try one resume if the charger sits in "finished" */
   resumeRequested: boolean;
   lastResumeAt: string | null;
+  /** The last current set followed the sun (for the update-interval hold) */
+  lastDecisionSolar: boolean;
 }
 
 export interface LaadSessieRow extends StoredEntity {
@@ -82,6 +86,7 @@ export function defaultLaadSessie(defaults: { readyTime: string; kiaTargetPct: n
     kiaTargetPct: defaults.kiaTargetPct,
     readyTime: defaults.readyTime,
     directCurrentA: {},
+    cheapBelowEur: null,
     connected: false,
     sessionStartedAt: null,
     plannedSlots: [],
@@ -105,7 +110,8 @@ export function defaultLaadSessie(defaults: { readyTime: string; kiaTargetPct: n
     actionToken: null,
     pausedByApp: false,
     resumeRequested: false,
-    lastResumeAt: null
+    lastResumeAt: null,
+    lastDecisionSolar: false
   };
 }
 

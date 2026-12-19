@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { BatteryCharging, Car, Clock, Plug, Power, Sun, Zap } from 'lucide-react';
+import { BatteryCharging, Car, Clock, Plug, Power, Sparkles, Sun, Zap } from 'lucide-react';
 import { CarId, LaadModus, LaadView, putLaden } from '../services/api-client';
 import { isCharging, kw, kwh, slotRanges, solarPeakText } from '../view/laden-view';
 
 const MODES: { id: LaadModus; label: string; sub: string; icon: JSX.Element }[] = [
+  { id: 'slim', label: 'Slim', sub: 'Zon, rest goedkoopst', icon: <Sparkles className="w-4 h-4" aria-hidden="true" /> },
   { id: 'zon', label: 'Rustig op zon', sub: 'Vanaf 1,5 kW over', icon: <Sun className="w-4 h-4" aria-hidden="true" /> },
   { id: 'goedkoop', label: 'Goedkoopst', sub: 'Klaar op tijd', icon: <Clock className="w-4 h-4" aria-hidden="true" /> },
   { id: 'direct', label: 'Direct', sub: 'Vol vermogen', icon: <Zap className="w-4 h-4" aria-hidden="true" /> },
@@ -196,7 +197,7 @@ export default function LadenPanel({ view, onChange }: { view: LaadView; onChang
                 aria-checked={view.mode === m.id}
                 disabled={busy || disabled}
                 onClick={() => view.mode !== m.id && choose({ mode: m.id })}
-                className={chip(view.mode === m.id, disabled)}
+                className={`${chip(view.mode === m.id, disabled)}${m.id === 'slim' ? ' col-span-2' : ''}`}
               >
                 <div className="flex items-center gap-1.5 font-semibold text-sm">
                   {m.icon} {m.label}
@@ -204,6 +205,8 @@ export default function LadenPanel({ view, onChange }: { view: LaadView; onChang
                 <div className={`text-[11px] ${view.mode === m.id ? 'text-emerald-50' : 'text-slate-500'}`}>
                   {m.id === 'goedkoop'
                     ? `Vóór ${view.readyTime}`
+                    : m.id === 'slim'
+                      ? `Zon, de rest goedkoopst vóór ${view.readyTime}`
                     : m.id === 'zon'
                       ? disabled
                         ? 'Geen 1,5 kW zon verwacht'
@@ -244,7 +247,14 @@ export default function LadenPanel({ view, onChange }: { view: LaadView; onChang
           </div>
         )}
 
-        {view.mode === 'goedkoop' && (
+        {view.mode === 'slim' && view.expectedSolarKwh !== null && (
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-3">
+            Verwacht {String(view.expectedSolarKwh).replace('.', ',')} kWh zon vóór {view.readyTime}
+            {view.neededKwh !== null ? `; nodig ${String(view.neededKwh).replace('.', ',')} kWh` : ''}.
+          </p>
+        )}
+
+        {(view.mode === 'goedkoop' || view.mode === 'slim') && (
           <label className="flex items-center justify-between mt-4 text-sm">
             <span>Klaar om</span>
             <input
@@ -263,6 +273,38 @@ export default function LadenPanel({ view, onChange }: { view: LaadView; onChang
             {message}
           </p>
         )}
+      </section>
+
+      <section className={card}>
+        <label className="flex items-center justify-between gap-3 text-sm">
+          <span>
+            <span className="font-bold block">Altijd laden onder</span>
+            <span className="text-[11px] text-slate-500">Bij een lage of negatieve prijs laadt hij vol, in elke modus</span>
+          </span>
+          <span className="flex items-center gap-1 shrink-0">
+            €
+            <input
+              type="number"
+              inputMode="decimal"
+              step={0.01}
+              min={-1}
+              max={1}
+              placeholder="uit"
+              defaultValue={view.cheapBelowEur ?? ''}
+              key={String(view.cheapBelowEur)}
+              disabled={busy}
+              aria-label="Prijsgrens in euro per kWh, leeg is uit"
+              onBlur={(e) => {
+                const raw = e.target.value.replace(',', '.').trim();
+                const next = raw === '' ? null : Number(raw);
+                if (next !== null && !Number.isFinite(next)) return;
+                if (next !== view.cheapBelowEur) choose({ cheapBelowEur: next });
+              }}
+              className="w-20 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2 py-1 text-right"
+            />
+            <span className="text-xs text-slate-500">/kWh</span>
+          </span>
+        </label>
       </section>
     </div>
   );

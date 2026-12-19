@@ -7,10 +7,13 @@ import { ZONE } from './local-time';
  * before the ready time, and which current follows the solar surplus. No I/O here, so it is easy to test.
  */
 
-/** zon: follow the solar surplus · goedkoop: cheapest quarters before the ready time · direct: full power now · uit: leave the charger alone */
-export type LaadModus = 'zon' | 'goedkoop' | 'direct' | 'uit';
+/**
+ * slim: solar during the day, the rest in the cheapest quarters before the ready time · zon: follow the solar surplus ·
+ * goedkoop: cheapest quarters before the ready time · direct: full power now · uit: no charging
+ */
+export type LaadModus = 'slim' | 'zon' | 'goedkoop' | 'direct' | 'uit';
 
-export const LAAD_MODI: LaadModus[] = ['zon', 'goedkoop', 'direct', 'uit'];
+export const LAAD_MODI: LaadModus[] = ['slim', 'zon', 'goedkoop', 'direct', 'uit'];
 
 export interface PriceSlot {
   /** ISO UTC */
@@ -142,6 +145,37 @@ export interface Decision {
   currentA: number;
   /** Dutch explanation for the home screen */
   reason: string;
+  /** Follows the solar surplus (changes are held for the update interval) */
+  solar?: boolean;
+}
+
+/**
+ * Solar energy the car can expect between now and the deadline, from Solcast half hours (kW):
+ * the forecast times `factor`, minus the house's base load, counted only when that reaches startW and at most maxW.
+ */
+export function expectedSolarWh(
+  periods: { start: string; kw: number }[],
+  now: Date,
+  deadline: Date,
+  opts: { factor: number; baseLoadW: number; startW: number; maxW: number }
+): number {
+  let total = 0;
+  for (const period of periods) {
+    const start = Date.parse(period.start);
+    const from = Math.max(start, now.getTime());
+    const to = Math.min(start + 30 * 60_000, deadline.getTime());
+    if (to <= from) continue;
+    const surplusW = period.kw * 1000 * opts.factor - opts.baseLoadW;
+    if (surplusW < opts.startW) continue;
+    total += (Math.min(surplusW, opts.maxW) * (to - from)) / 3_600_000;
+  }
+  return Math.round(total);
+}
+
+/** Price of the quarter that holds now, in € per kWh (prices come in 1e-7 €), or null */
+export function priceNowEur(prices: PriceSlot[] | null, now: Date): number | null {
+  const slot = prices?.find((p) => Date.parse(p.start) <= now.getTime() && now.getTime() < Date.parse(p.end));
+  return slot ? slot.price / 10_000_000 : null;
 }
 
 /**
