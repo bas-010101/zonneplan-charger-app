@@ -70,6 +70,8 @@ export interface LadenSettings {
   quietFromHour: number;
   /** Slim mode: what the house uses itself (W) and how much of the Solcast forecast to count on */
   houseBaseLoadW: number;
+  /** Energy tax incl. VAT (€/kWh): fed-back sun earns the quarter price minus this */
+  energyTaxEur: number;
   solarForecastFactor: number;
   quietUntilHour: number;
   cars: CarConfig[];
@@ -134,6 +136,7 @@ export function loadLadenSettings(env: NodeJS.ProcessEnv): { laden: LadenSetting
     taperFactor: number('TAPER_FACTOR', 2, 1, 5),
     quietFromHour: number('QUIET_FROM_HOUR', 22, 0, 23),
     houseBaseLoadW: number('HOUSE_BASE_LOAD_W', 400, 0, 10000),
+    energyTaxEur: number('ENERGY_TAX_EUR', 0.11, 0, 1),
     solarForecastFactor: number('SOLAR_FORECAST_FACTOR', 0.8, 0.1, 1.5),
     quietUntilHour: number('QUIET_UNTIL_HOUR', 6, 0, 23),
     cars: [

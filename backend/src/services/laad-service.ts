@@ -4,7 +4,9 @@ import { CarConfig, CarId, LadenSettings, isReadyTime } from '../config/laden-se
 import {
   LAAD_HISTORIE_ROW_KEY,
   LAAD_SESSIE_ROW_KEY,
+  LAAD_TELLER_ROW_KEY,
   LaadHistorieItem,
+  LaadTeller,
   LaadReadings,
   LaadSessie,
   LaadSessieRow,
@@ -18,6 +20,7 @@ import {
   PriceSlot,
   availableForCar,
   energyNeededWh,
+  chargeCostNowEur,
   deadlineFor,
   deadlineText,
   directCostEur,
@@ -128,6 +131,8 @@ export interface LaadView {
   sessionCost: { kwh: number; solarKwh: number; costEur: number; directCostEur: number | null; savedEur: number | null } | null;
   /** Finished plug-ins, newest first */
   history: LaadHistorieItem[];
+  /** Totals since the first plug-in with the app; null before that */
+  totals: LaadTeller | null;
   /** State of charge of the chosen car: its sensor, or the entered value plus what was charged since; null when unknown */
   socPct: number | null;
   /** socPct is an estimate from an entered value (no sensor) */
@@ -301,6 +306,7 @@ export class LaadService {
       deadline: deadlineFor(sessie.readyTime, sessie.readyDate, now).toISOString(),
       sessionCost: sessie.connected ? this.sessionCost(sessie) : null,
       history: await this.history(apiKeyHash),
+      totals: await this.totals(apiKeyHash),
       socPct: soc,
       socEstimated: soc !== null && (!car.socEntity || soc !== sessie.socSensor?.pct),
       socInputPct: sessie.socInputPct,
@@ -531,7 +537,7 @@ export class LaadService {
     const surplus = `${(average / 1000).toFixed(1).replace('.', ',')} kW over`;
     if (currentA === 0) return { currentA, reason: `Wacht op zon: ${surplus}, nodig is ${(settings.solarStartW / 1000).toFixed(1).replace('.', ',')} kW.`, solar: true };
     const fromGrid = powerAt(currentA, setup) > average;
-    return { currentA, reason: `Laadt op zon met ${currentA} A (${surplus}${fromGrid ? ', het net vult aan' : ''}).`, solar: true };
+    return { currentA, reason: `Laadt op zon met ${currentA} A (${surplus}${fromGrid ? ', het net vult aan' : ''}).`, solar: true, surplusW: average };
   }
 
   /** Solar energy (Wh) the car can expect before the ready time */
@@ -560,9 +566,36 @@ export class LaadService {
     if (cheap && cheap.currentA > 0) return { currentA: cheap.currentA, reason: `Slim: ${lowerFirst(cheap.reason)} (${solarText}).` };
 
     const sun = this.decideSolar(sessie, car, readings, now);
+    // Weak sun means a lot from the grid at the day price: only charge when a kWh now is cheaper than at night
+    if (sun.currentA > 0) {
+      const compare = await this.nightPriceEur(apiKeyHash, sessie, car, neededWh, now);
+      if (compare) {
+        const nowEur = chargeCostNowEur(powerAt(sun.currentA, settings), sun.surplusW ?? 0, compare.priceNowEur, settings.energyTaxEur);
+        if (nowEur > compare.nightEur) {
+          return {
+            currentA: 0,
+            solar: true,
+            reason: `Slim: te weinig zon. Een kWh kost nu ${cents(nowEur)}, in de goedkoopste kwartieren ${until} ${cents(compare.nightEur)}; wacht.`
+          };
+        }
+      }
+    }
     const rest = cheap ? ` De rest (${kwhText(gridWh)}) ${lowerFirst(cheap.reason.replace(/\.$/, ''))}.` : ' Dat is genoeg, dus geen stroom van het net gepland.';
     if (sun.currentA > 0) return { ...sun, reason: `Slim: ${lowerFirst(sun.reason)}${rest}` };
     return { ...sun, reason: `Slim: ${solarText}.${rest}` };
+  }
+
+  /** Price now, and the dearest quarter the whole need would take if charged from the grid in the cheapest quarters */
+  private async nightPriceEur(apiKeyHash: string, sessie: LaadSessie, car: CarConfig, neededWh: number, now: Date) {
+    const { settings } = this.deps;
+    const prices = await this.pricesSafely(apiKeyHash);
+    const priceNow = priceNowEur(prices, now);
+    if (!prices || priceNow === null) return null;
+    const deadline = deadlineFor(sessie.readyTime, sessie.readyDate, now);
+    const planWh = planningEnergyWh(car, sessie.kiaTargetPct, neededWh, settings.efficiency, settings.taperFromPct, settings.taperFactor);
+    const slots = pickCheapestSlots(prices, now, deadline, planWh, powerAt(Math.min(car.maxCurrentA, settings.maxCurrentA), settings));
+    if (slots.length === 0) return null;
+    return { priceNowEur: priceNow, nightEur: Math.max(...slots.map((s) => s.price)) / 10_000_000 };
   }
 
   /** Add the energy since the last tick to this plug-in: the part the sun covered is free, the rest at this quarter's price */
@@ -583,7 +616,8 @@ export class LaadService {
     sessie.cost.gridWh += gridWh;
     const price = priceNowEur(await this.pricesSafely(apiKeyHash), now);
     if (price === null) sessie.cost.unpricedWh += gridWh;
-    else sessie.cost.costEur += (gridWh / 1000) * price;
+    // The sun is not free: fed back it would have earned the price minus the energy tax
+    else sessie.cost.costEur += (gridWh / 1000) * price + (solarWh / 1000) * Math.max(0, price - this.deps.settings.energyTaxEur);
   }
 
   private sessionCost(sessie: LaadSessie): NonNullable<LaadView['sessionCost']> {
@@ -623,6 +657,26 @@ export class LaadService {
       { partitionKey: apiKeyHash, rowKey: LAAD_HISTORIE_ROW_KEY, json: JSON.stringify(items.slice(0, HISTORY_MAX)) },
       'Replace'
     );
+    const t = (await this.totals(apiKeyHash)) ?? { since: sessie.sessionStartedAt, sessions: 0, kwh: 0, solarKwh: 0, costEur: 0, savedEur: 0 };
+    const round = (n: number, d: number) => Math.round(n * d) / d;
+    const next: LaadTeller = {
+      since: t.since,
+      sessions: t.sessions + 1,
+      kwh: round(t.kwh + cost.kwh, 10),
+      solarKwh: round(t.solarKwh + cost.solarKwh, 10),
+      costEur: round(t.costEur + cost.costEur, 100),
+      savedEur: round(t.savedEur + (cost.savedEur ?? 0), 100)
+    };
+    await this.deps.store.upsertEntity('ChargerStatus', { partitionKey: apiKeyHash, rowKey: LAAD_TELLER_ROW_KEY, json: JSON.stringify(next) }, 'Replace');
+  }
+
+  private async totals(apiKeyHash: string): Promise<LaadTeller | null> {
+    const row = await this.deps.store.getEntity<LaadSessieRow>('ChargerStatus', apiKeyHash, LAAD_TELLER_ROW_KEY);
+    try {
+      return row?.json ? (JSON.parse(row.json) as LaadTeller) : null;
+    } catch {
+      return null;
+    }
   }
 
   private async history(apiKeyHash: string): Promise<LaadHistorieItem[]> {

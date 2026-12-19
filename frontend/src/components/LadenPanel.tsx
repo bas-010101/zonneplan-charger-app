@@ -330,17 +330,29 @@ export default function LadenPanel({ view, onChange }: { view: LaadView; onChang
   );
 }
 
+const SINCE = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Amsterdam' });
 const DATE = new Intl.DateTimeFormat('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/Amsterdam' });
 
 /** This plug-in's cost and what it saved compared with charging straight away, plus the last plug-ins */
 function CostCard({ view }: { view: LaadView }) {
   const s = view.sessionCost;
   const month = historyTotals(view.history, new Date(), 30);
-  if (!s && view.history.length === 0) return null;
+  if (!s && view.history.length === 0 && !view.totals) return null;
+  const t = view.totals;
   const name = (id: string) => view.cars.find((c) => c.id === id)?.name ?? id;
   return (
     <section className={card}>
       <h2 className="text-sm font-bold mb-3">Kosten</h2>
+      {t && (
+        <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 p-3 mb-3 text-center">
+          <div className="text-[11px] text-emerald-800 dark:text-emerald-300">Totaal bespaard sinds {SINCE.format(new Date(t.since))}</div>
+          <div className="text-2xl font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">{euro(t.savedEur + (s?.savedEur ?? 0))}</div>
+          <div className="text-[11px] text-slate-600 dark:text-slate-400">
+            {t.sessions + (s ? 1 : 0)}× geladen · {String(Math.round((t.kwh + (s?.kwh ?? 0)) * 10) / 10).replace('.', ',')} kWh · waarvan{' '}
+            {String(Math.round((t.solarKwh + (s?.solarKwh ?? 0)) * 10) / 10).replace('.', ',')} kWh zon
+          </div>
+        </div>
+      )}
       {s && (
         <dl className="grid grid-cols-3 gap-2 text-center mb-3">
           <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-2">
@@ -382,7 +394,7 @@ function CostCard({ view }: { view: LaadView }) {
           ))}
         </ul>
       )}
-      <p className="text-[11px] text-slate-500 mt-2">Bespaard = vergeleken met direct op vol vermogen laden vanaf het aansluiten. Zon telt als gratis.</p>
+      <p className="text-[11px] text-slate-500 mt-2">Bespaard = vergeleken met direct op vol vermogen laden vanaf het aansluiten. Zon telt tegen de terugleverprijs (kwartierprijs min energiebelasting).</p>
     </section>
   );
 }

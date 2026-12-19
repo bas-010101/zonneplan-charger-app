@@ -147,6 +147,8 @@ export interface Decision {
   reason: string;
   /** Follows the solar surplus (changes are held for the update interval) */
   solar?: boolean;
+  /** Solar surplus (W) the decision was based on */
+  surplusW?: number;
 }
 
 /**
@@ -251,5 +253,15 @@ export function directCostEur(prices: PriceSlot[], start: Date, energyWh: number
   if (used === 0) return null;
   if (left > 0) cost += (left / used) * cost;
   return Math.round(cost * 100) / 100;
+}
+
+/**
+ * What one kWh into the car costs right now, in €: the sun part at the feed-in price it would otherwise earn,
+ * the rest from the grid at the quarter price.
+ */
+export function chargeCostNowEur(chargeW: number, surplusW: number, priceEur: number, energyTaxEur: number): number {
+  if (chargeW <= 0) return priceEur;
+  const solarW = Math.min(chargeW, Math.max(0, surplusW));
+  return (solarW * (priceEur - energyTaxEur) + (chargeW - solarW) * priceEur) / chargeW;
 }
 

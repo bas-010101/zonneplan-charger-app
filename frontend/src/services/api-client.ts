@@ -268,6 +268,7 @@ export interface LaadView {
   readyDate: string | null;
   deadline: string;
   sessionCost: { kwh: number; solarKwh: number; costEur: number; directCostEur: number | null; savedEur: number | null } | null;
+  totals: { since: string; sessions: number; kwh: number; solarKwh: number; costEur: number; savedEur: number } | null;
   history: { car: CarId; start: string; end: string; kwh: number; solarKwh: number; costEur: number; directCostEur: number | null }[];
   socPct: number | null;
   socEstimated: boolean;

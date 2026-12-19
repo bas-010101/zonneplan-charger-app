@@ -91,6 +91,17 @@ export interface SessionCost {
 }
 
 export const LAAD_HISTORIE_ROW_KEY = 'laad-historie';
+export const LAAD_TELLER_ROW_KEY = 'laad-teller';
+
+/** Running totals since the first plug-in with the app: never trimmed like the history */
+export interface LaadTeller {
+  since: string;
+  sessions: number;
+  kwh: number;
+  solarKwh: number;
+  costEur: number;
+  savedEur: number;
+}
 
 /** A finished plug-in, for the cost overview */
 export interface LaadHistorieItem {
