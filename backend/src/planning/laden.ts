@@ -259,9 +259,21 @@ export function directCostEur(prices: PriceSlot[], start: Date, energyWh: number
  * What one kWh into the car costs right now, in €: the sun part at the feed-in price it would otherwise earn,
  * the rest from the grid at the quarter price.
  */
-export function chargeCostNowEur(chargeW: number, surplusW: number, priceEur: number, energyTaxEur: number): number {
+export function chargeCostNowEur(chargeW: number, surplusW: number, priceEur: number, tax: FeedInTax): number {
   if (chargeW <= 0) return priceEur;
   const solarW = Math.min(chargeW, Math.max(0, surplusW));
-  return (solarW * (priceEur - energyTaxEur) + (chargeW - solarW) * priceEur) / chargeW;
+  return (solarW * feedInEur(priceEur, tax) + (chargeW - solarW) * priceEur) / chargeW;
+}
+
+export interface FeedInTax {
+  /** Energy tax per kWh excluding VAT */
+  energyTaxEur: number;
+  /** 1.21 */
+  vatFactor: number;
+}
+
+/** What a fed-back kWh earns: the purchase price without VAT and without energy tax (no VAT on feed-in) */
+export function feedInEur(priceEur: number, tax: FeedInTax): number {
+  return priceEur / tax.vatFactor - tax.energyTaxEur;
 }
 

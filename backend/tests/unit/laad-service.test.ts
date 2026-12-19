@@ -328,13 +328,13 @@ describe('LaadService', () => {
     states['sensor.zaptec_lader_totale_laadsessie'] = '4';
     await service.tick(HH, new Date(start.getTime() + 30 * 60_000));
     const view = await service.view(HH, new Date(start.getTime() + 30 * 60_000));
-    expect(view.sessionCost).toEqual({ kwh: 4, solarKwh: 1, costEur: 0.69, directCostEur: 0.8, savedEur: 0.11 });
+    expect(view.sessionCost).toEqual({ kwh: 4, solarKwh: 1, costEur: 0.67, directCostEur: 0.8, savedEur: 0.13 });
     states['sensor.zaptec_lader_opladermodus'] = 'disconnected';
     await service.tick(HH, new Date(start.getTime() + 31 * 60_000));
     const after = await service.view(HH);
     expect(after.sessionCost).toBeNull();
-    expect(after.history).toEqual([expect.objectContaining({ car: 'twingo', kwh: 4, solarKwh: 1, costEur: 0.69, directCostEur: 0.8 })]);
-    expect(after.totals).toEqual({ since: start.toISOString(), sessions: 1, kwh: 4, solarKwh: 1, costEur: 0.69, savedEur: 0.11 });
+    expect(after.history).toEqual([expect.objectContaining({ car: 'twingo', kwh: 4, solarKwh: 1, costEur: 0.67, directCostEur: 0.8 })]);
+    expect(after.totals).toEqual({ since: start.toISOString(), sessions: 1, kwh: 4, solarKwh: 1, costEur: 0.67, savedEur: 0.13 });
   });
 
   it('waits for later prices when the car is needed in a few days', async () => {
@@ -350,7 +350,7 @@ describe('LaadService', () => {
 
   it('slim: skips weak sun when a kWh now costs more than in the cheap night quarters', async () => {
     const now = new Date('2026-12-20T13:00:00Z');
-    // Day 20 ct now (sun fed back earns 9 ct), night 15 ct
+    // Day 20 ct now (sun fed back earns 7,4 ct), night 15 ct
     const prices = Array.from({ length: 64 }, (_, i) => ({
       start: new Date(now.getTime() + i * 900_000).toISOString(),
       end: new Date(now.getTime() + (i + 1) * 900_000).toISOString(),
@@ -362,7 +362,7 @@ describe('LaadService', () => {
     await service.tick(HH, now);
     await service.choose(HH, { car: 'kia', mode: 'slim', kiaTargetPct: 80 }, now);
     expect(calls.at(-1)?.data.available_current ?? 0).toBe(0);
-    expect((await service.view(HH, now)).reason).toMatch(/te weinig zon. Een kWh kost nu 15,7 ct, in de goedkoopste kwartieren vóór 06:00 15 ct/);
+    expect((await service.view(HH, now)).reason).toMatch(/te weinig zon. Een kWh kost nu 15,1 ct, in de goedkoopste kwartieren vóór 06:00 15 ct/);
 
     // Plenty of sun: all sun at 9 ct beats the night
     states['sensor.electricity_meter_energieproductie'] = '6';

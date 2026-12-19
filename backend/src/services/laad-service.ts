@@ -21,6 +21,7 @@ import {
   availableForCar,
   energyNeededWh,
   chargeCostNowEur,
+  feedInEur,
   deadlineFor,
   deadlineText,
   directCostEur,
@@ -570,7 +571,7 @@ export class LaadService {
     if (sun.currentA > 0) {
       const compare = await this.nightPriceEur(apiKeyHash, sessie, car, neededWh, now);
       if (compare) {
-        const nowEur = chargeCostNowEur(powerAt(sun.currentA, settings), sun.surplusW ?? 0, compare.priceNowEur, settings.energyTaxEur);
+        const nowEur = chargeCostNowEur(powerAt(sun.currentA, settings), sun.surplusW ?? 0, compare.priceNowEur, settings);
         if (nowEur > compare.nightEur) {
           return {
             currentA: 0,
@@ -617,7 +618,7 @@ export class LaadService {
     const price = priceNowEur(await this.pricesSafely(apiKeyHash), now);
     if (price === null) sessie.cost.unpricedWh += gridWh;
     // The sun is not free: fed back it would have earned the price minus the energy tax
-    else sessie.cost.costEur += (gridWh / 1000) * price + (solarWh / 1000) * Math.max(0, price - this.deps.settings.energyTaxEur);
+    else sessie.cost.costEur += (gridWh / 1000) * price + (solarWh / 1000) * Math.max(0, feedInEur(price, this.deps.settings));
   }
 
   private sessionCost(sessie: LaadSessie): NonNullable<LaadView['sessionCost']> {

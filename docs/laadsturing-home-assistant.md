@@ -40,7 +40,7 @@ zonder de app werkt.
   (standaard 06:00). De prijzen komen van Zonneplan, dus koppel in Instellingen het Zonneplan-account. Een laadpaal
   van Zonneplan is daarvoor niet nodig. Zonder prijzen laadt de app direct.
 - **Direct**: direct op 13 A.
-- **Slim**: telt de zon die Solcast vóór de klaar-tijd verwacht (80% van de voorspelling, min 400 W eigen verbruik, alleen half uren vanaf 1,5 kW). Wat dan nog ontbreekt, laadt hij in de goedkoopste kwartieren. Overdag laadt hij op de zon; staat er geen zon, dan is dit hetzelfde als Goedkoopst. Bij weinig zon vult het net aan tot het minimum van de auto; Slim rekent daarom elke minuut uit wat een kWh nu kost (zon tegen de terugleverprijs = kwartierprijs min `ENERGY_TAX_EUR`, de rest tegen de kwartierprijs) en wacht als dat duurder is dan het duurste kwartier dat hij anders vóór de klaar-tijd zou gebruiken.
+- **Slim**: telt de zon die Solcast vóór de klaar-tijd verwacht (80% van de voorspelling, min 400 W eigen verbruik, alleen half uren vanaf 1,5 kW). Wat dan nog ontbreekt, laadt hij in de goedkoopste kwartieren. Overdag laadt hij op de zon; staat er geen zon, dan is dit hetzelfde als Goedkoopst. Bij weinig zon vult het net aan tot het minimum van de auto; Slim rekent daarom elke minuut uit wat een kWh nu kost (zon tegen de terugleverprijs = kwartierprijs zonder btw min `ENERGY_TAX_EUR`, de rest tegen de kwartierprijs) en wacht als dat duurder is dan het duurste kwartier dat hij anders vóór de klaar-tijd zou gebruiken.
 - **Altijd laden onder € …/kWh** (los van de modus): kost het kwartier evenveel of minder, dan laadt hij op vol vermogen, ook voorbij het doel van de Kia. Leeg = uit.
 - **Klaar op** (bij Goedkoopst en Slim): kies een latere dag. De prijzen van de dagen erna zijn nog niet bekend; de app plant alleen wat de latere uren (voor de helft gerekend) niet kunnen dragen en wacht verder op nieuwe prijzen (rond 13:00). Geldt voor deze keer aansluiten.
 - **Direct**: met de schuif kies je de laadstroom (vanaf het minimum van de auto tot `CHARGER_MAX_CURRENT`). Na loskoppelen of een andere modus staat hij weer op vol.
@@ -83,7 +83,7 @@ Optioneel, met de standaardwaarden:
 | `TWINGO_BATTERY_KWH` / `TWINGO_MIN_CURRENT` / `TWINGO_MAX_CURRENT` / `TWINGO_NAME` | `22` / `8` / `8` / `Twingo` |
 | `KIA_BATTERY_KWH` / `KIA_MIN_CURRENT` / `KIA_MAX_CURRENT` / `KIA_NAME` | `64.8` / `6` / `CHARGER_MAX_CURRENT` / `Kia Niro` |
 | `QUIET_FROM_HOUR` / `QUIET_UNTIL_HOUR` | `22` / `6` (geen melding "laden gestart" in die uren) |
-| `ENERGY_TAX_EUR` | `0.11` (energiebelasting incl. btw per kWh; teruggeleverde zon levert de kwartierprijs min dit op) |
+| `ENERGY_TAX_EUR` / `VAT_PCT` | `0.09161` / `21` (energiebelasting 2026 excl. btw; teruggeleverde zon levert kwartierprijs / 1,21 min dit op) |
 | `HOUSE_BASE_LOAD_W` / `SOLAR_FORECAST_FACTOR` | `400` / `0.8` (Slim: eigen verbruik van het huis, en welk deel van de Solcast-voorspelling meetelt) |
 | `TAPER_FROM_PCT` / `TAPER_FACTOR` | `80` / `2` (boven 80% telt elke kWh bij de planning dubbel, omdat de auto daar langzamer laadt) |
 

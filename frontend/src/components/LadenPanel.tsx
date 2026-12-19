@@ -394,7 +394,7 @@ function CostCard({ view }: { view: LaadView }) {
           ))}
         </ul>
       )}
-      <p className="text-[11px] text-slate-500 mt-2">Bespaard = vergeleken met direct op vol vermogen laden vanaf het aansluiten. Zon telt tegen de terugleverprijs (kwartierprijs min energiebelasting).</p>
+      <p className="text-[11px] text-slate-500 mt-2">Bespaard = vergeleken met direct op vol vermogen laden vanaf het aansluiten. Zon telt tegen de terugleverprijs (kwartierprijs zonder btw en energiebelasting).</p>
     </section>
   );
 }
