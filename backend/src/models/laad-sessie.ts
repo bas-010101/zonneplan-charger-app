@@ -15,6 +15,8 @@ export interface LaadReadings {
   /** Highest forecast solar power (W) for the rest of today and tomorrow, and the start of that half hour */
   solarPeakW?: number | null;
   solarPeakAt?: string | null;
+  /** When Home Assistant last got a state of charge from the car */
+  socUpdatedAt?: string | null;
 }
 
 /**
@@ -52,6 +54,8 @@ export interface LaadSessie {
   /** State of charge entered in the app for a car without a sensor (Twingo), and the session energy at that moment */
   socInputPct: number | null;
   socInputAtWh: number | null;
+  /** Last state of charge the car itself reported (Kia), the session energy at that moment and when it came in */
+  socSensor: { pct: number; atWh: number; at: string | null } | null;
   /** Device that made the last change, for the push text */
   changedByName: string | null;
   /** The car drew power this session, and the "charging started" moment was handled (pushed or quiet hours) */
@@ -94,6 +98,7 @@ export function defaultLaadSessie(defaults: { readyTime: string; kiaTargetPct: n
     done: false,
     socInputPct: null,
     socInputAtWh: null,
+    socSensor: null,
     changedByName: null,
     chargingSeen: false,
     fullNotified: false,

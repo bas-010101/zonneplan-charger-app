@@ -82,6 +82,8 @@ Optioneel, met de standaardwaarden:
 | `QUIET_FROM_HOUR` / `QUIET_UNTIL_HOUR` | `22` / `6` (geen melding "laden gestart" in die uren) |
 | `TAPER_FROM_PCT` / `TAPER_FACTOR` | `80` / `2` (boven 80% telt elke kWh bij de planning dubbel, omdat de auto daar langzamer laadt) |
 
+De Kia geeft zijn percentage via de Kia-cloud vaak laat door. De app neemt daarom het laatste percentage van de Kia en telt de kWh erbij die de Zaptec sindsdien geladen heeft (≈ in de app). Zodra de Kia een nieuw percentage stuurt, rekent de app vanaf dat getal verder. Het doelpercentage wordt ook op die schatting bewaakt.
+
 De Twingo heeft geen koppeling in Home Assistant. In de app zet je met de schuif "Twingo staat nu op …%" hoe vol hij is.
 De app telt daarna de geladen kWh van de Zaptec erbij en toont de geschatte stand met ≈. Zonder invoer rekent hij met een lege accu.
 

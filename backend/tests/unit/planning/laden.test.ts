@@ -101,9 +101,10 @@ describe('availableForCar / solarWorthIt', () => {
 describe('Twingo state of charge and the slower last part', () => {
   it('estimates from the entered value plus what was charged since', () => {
     // 50% entered at 1 kWh into the session; 5.4 kWh later 4.86 kWh is in a 22 kWh battery = +22.1%
-    expect(estimatedSoc(twingo, null, { pct: 50, atWh: 1000 }, 6400, 0.9)).toBe(72.1);
-    expect(estimatedSoc(twingo, null, null, 6400, 0.9)).toBeNull();
-    expect(estimatedSoc(kia, 41, { pct: 10, atWh: 0 }, 0, 0.9)).toBe(41);
+    expect(estimatedSoc(twingo, { pct: 50, atWh: 1000 }, 6400, 0.9)).toBe(72.1);
+    expect(estimatedSoc(twingo, null, 6400, 0.9)).toBeNull();
+    // Kia: 41% reported at the start, 6.48 kWh * 0.9 later = +9% of 64.8 kWh
+    expect(estimatedSoc(kia, { pct: 41, atWh: 0 }, 6480, 0.9)).toBe(50);
   });
   it('gives the part above 80% twice the time', () => {
     const needed = energyNeededWh(twingo, 100, 50, 0, 0.9);

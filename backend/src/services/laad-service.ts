@@ -148,6 +148,7 @@ export class LaadService {
       if (choice.car !== undefined) {
         if (!settings.cars.some((c) => c.id === choice.car)) throw new LaadChoiceError('Onbekende auto.');
         if (sessie.car !== choice.car) changes.push(this.car(choice.car as CarId).name);
+        if (sessie.car !== choice.car) sessie.socSensor = null;
         sessie.car = choice.car as CarId;
       }
       if (choice.mode !== undefined) {
@@ -239,7 +240,7 @@ export class LaadService {
       kiaTargetPct: sessie.kiaTargetPct,
       readyTime: sessie.readyTime,
       socPct: soc,
-      socEstimated: !car.socEntity && soc !== null,
+      socEstimated: soc !== null && (!car.socEntity || soc !== sessie.socSensor?.pct),
       socInputPct: sessie.socInputPct,
       connected: sessie.connected,
       sessionStartedAt: sessie.sessionStartedAt,
@@ -288,6 +289,7 @@ export class LaadService {
         gridImportW: baseUnitState(imp, true),
         gridExportW: baseUnitState(exp, true),
         socPct: numericState(soc),
+        socUpdatedAt: soc?.last_updated ?? null,
         ...(() => {
           this.solarForecast = solarPeriods([fcToday?.attributes?.detailedForecast, fcTomorrow?.attributes?.detailedForecast]);
           const peak = forecastPeak([fcToday?.attributes?.detailedForecast, fcTomorrow?.attributes?.detailedForecast], now);
@@ -303,6 +305,7 @@ export class LaadService {
     }
     sessie.lastReadings = readings;
     sessie.lastCheckedAt = now.toISOString();
+    this.trackSensorSoc(sessie, car, readings);
     sessie.lastError = null;
     if (info) {
       this.chargerIds = {
@@ -338,13 +341,14 @@ export class LaadService {
         pausedByApp: false,
         resumeRequested: false,
         lastResumeAt: null,
-        directCurrentA: {}
+        directCurrentA: {},
+        socSensor: readings.socPct !== null && car.socEntity ? { pct: readings.socPct, atWh: 0, at: readings.socUpdatedAt ?? null } : null
       });
       // Uit holds for one plug-in only: a car plugged in later should charge again
       if (sessie.mode === 'uit') sessie.mode = 'goedkoop';
       this.deps.log?.(`[LADEN] plugged in (${readings.chargerMode}); car=${sessie.car} mode=${sessie.mode}`);
     } else if (!connected && sessie.connected) {
-      Object.assign(sessie, { connected: false, plannedSlots: [], plannedForWh: null, solarSamples: [], done: false, socInputPct: null, socInputAtWh: null, actionToken: null, directCurrentA: {} });
+      Object.assign(sessie, { connected: false, plannedSlots: [], plannedForWh: null, solarSamples: [], done: false, socInputPct: null, socInputAtWh: null, socSensor: null, actionToken: null, directCurrentA: {} });
       this.deps.log?.('[LADEN] unplugged');
       // Leave the charger usable without the app: full current again
       await this.applyCurrent(apiKeyHash, sessie, settings.maxCurrentA, now);
@@ -406,9 +410,10 @@ export class LaadService {
     // Uit: the household wants no charging now (unplugging gives the charger full current back)
     if (sessie.mode === 'uit') return { currentA: 0, reason: 'Laden staat uit. Kies een andere modus om weer te laden.' };
 
-    if (targetReached(car, sessie.kiaTargetPct, readings.socPct)) {
+    const socNow = this.soc(sessie, car, readings);
+    if (targetReached(car, sessie.kiaTargetPct, socNow)) {
       sessie.done = true;
-      return { currentA: 0, reason: `${car.name} is op ${readings.socPct}%, het doel van ${sessie.kiaTargetPct}% is bereikt.` };
+      return { currentA: 0, reason: `${car.name} is op ${socText(socNow!, sessie.socSensor, readings)}, het doel van ${sessie.kiaTargetPct}% is bereikt.` };
     }
 
     if (sessie.mode === 'direct') {
@@ -502,7 +507,8 @@ export class LaadService {
     if (full && !sessie.fullNotified) {
       sessie.fullNotified = true;
       const kwh = readings.sessionEnergyWh ? ` ${(readings.sessionEnergyWh / 1000).toFixed(1).replace('.', ',')} kWh geladen.` : '';
-      const soc = readings.socPct !== null ? ` Accu op ${readings.socPct}%.` : '';
+      const socNow = this.soc(sessie, car, readings);
+      const soc = socNow !== null ? ` Accu op ${socText(socNow, sessie.socSensor, readings)}.` : '';
       const what = sessie.done && !car.alwaysFull ? `Doel van ${sessie.kiaTargetPct}% bereikt` : 'De auto is vol';
       await this.notifySafely(apiKeyHash, `${car.name} is klaar`, `Laden gestopt. ${what}.${soc}${kwh}`);
     }
@@ -587,9 +593,23 @@ export class LaadService {
     }
   }
 
+  /** State of charge now: the last value the car reported (or the household entered) plus what was charged since */
   private soc(sessie: LaadSessie, car: CarConfig, readings: LaadReadings): number | null {
-    const input = sessie.socInputPct !== null ? { pct: sessie.socInputPct, atWh: sessie.socInputAtWh ?? 0 } : null;
-    return estimatedSoc(car, readings.socPct, input, readings.sessionEnergyWh ?? 0, this.deps.settings.efficiency);
+    const anchor = car.socEntity
+      ? sessie.socSensor ?? (readings.socPct !== null ? { pct: readings.socPct, atWh: readings.sessionEnergyWh ?? 0 } : null)
+      : sessie.socInputPct !== null
+        ? { pct: sessie.socInputPct, atWh: sessie.socInputAtWh ?? 0 }
+        : null;
+    return estimatedSoc(car, anchor, readings.sessionEnergyWh ?? 0, this.deps.settings.efficiency);
+  }
+
+  /** The car's own figure comes in late (Kia cloud): restart the estimate from it whenever a new report arrives */
+  private trackSensorSoc(sessie: LaadSessie, car: CarConfig, readings: LaadReadings) {
+    if (!car.socEntity || readings.socPct === null) return;
+    const at = readings.socUpdatedAt ?? null;
+    const known = sessie.socSensor;
+    if (known && known.pct === readings.socPct && known.at === at) return;
+    sessie.socSensor = { pct: readings.socPct, atWh: readings.sessionEnergyWh ?? 0, at };
   }
 
   private solarAvailable(sessie: LaadSessie): boolean {
@@ -640,6 +660,12 @@ function sameSecret(a: string, b: string): boolean {
   const x = Buffer.from(a);
   const y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);
+}
+
+/** "57%" from the car, or "≈ 63%" when charged energy was added to its last report */
+function socText(socPct: number, sensor: { pct: number } | null, readings: LaadReadings): string {
+  const rounded = Math.round(socPct);
+  return sensor && readings.socPct !== null && socPct === sensor.pct ? `${rounded}%` : `≈ ${rounded}%`;
 }
 
 function lowerFirst(text: string): string {

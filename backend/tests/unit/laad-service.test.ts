@@ -239,4 +239,35 @@ describe('LaadService', () => {
     await service.tick(HH);
     expect((await service.view(HH)).directCurrentA).toBe(13);
   });
+
+  it('adds the charged energy to the last Kia report and starts again from a new one', async () => {
+    const states = { ...base('connected_charging'), 'sensor.niro_ev_battery_level': '41' };
+    const { service } = setup(states, null);
+    await service.choose(HH, { car: 'kia', mode: 'direct', kiaTargetPct: 80 });
+    expect((await service.view(HH)).socPct).toBe(41);
+    expect((await service.view(HH)).socEstimated).toBe(false);
+    states['sensor.zaptec_lader_totale_laadsessie'] = '6.48';
+    await service.tick(HH);
+    let view = await service.view(HH);
+    expect(view.socPct).toBe(50);
+    expect(view.socEstimated).toBe(true);
+    // The car reports 52% at 6.48 kWh; 3.24 kWh later that is 52 + 4.5
+    states['sensor.niro_ev_battery_level'] = '52';
+    await service.tick(HH);
+    states['sensor.zaptec_lader_totale_laadsessie'] = '9.72';
+    await service.tick(HH);
+    view = await service.view(HH);
+    expect(view.socPct).toBe(56.5);
+  });
+
+  it('stops the Kia on the estimate before the car reports the target', async () => {
+    const states = { ...base('connected_charging'), 'sensor.niro_ev_battery_level': '75' };
+    const { calls, service } = setup(states, null);
+    await service.choose(HH, { car: 'kia', mode: 'direct', kiaTargetPct: 80 });
+    expect(calls.at(-1)?.data.available_current).toBe(13);
+    states['sensor.zaptec_lader_totale_laadsessie'] = '3.7';
+    await service.tick(HH);
+    expect(calls.at(-1)?.data.available_current).toBe(0);
+    expect((await service.view(HH)).reason).toMatch(/is op ≈ 80%/);
+  });
 });

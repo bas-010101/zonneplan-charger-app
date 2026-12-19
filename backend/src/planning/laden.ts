@@ -63,14 +63,7 @@ export function energyNeededWh(
  * State of charge to plan with: the car's own sensor when it has one, otherwise what the household entered
  * (at a moment when the session had delivered atWh) plus what was charged since. null when unknown.
  */
-export function estimatedSoc(
-  car: CarConfig,
-  sensorPct: number | null,
-  input: { pct: number; atWh: number } | null,
-  sessionEnergyWh: number,
-  efficiency: number
-): number | null {
-  if (car.socEntity) return sensorPct;
+export function estimatedSoc(car: CarConfig, input: { pct: number; atWh: number } | null, sessionEnergyWh: number, efficiency: number): number | null {
   if (!input) return null;
   const added = (Math.max(0, sessionEnergyWh - input.atWh) * efficiency) / car.batteryWh * 100;
   return Math.min(100, Math.round((input.pct + added) * 10) / 10);
