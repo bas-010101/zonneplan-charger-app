@@ -280,6 +280,8 @@ export interface LaadView {
   plannedSlots: LaadSlot[];
   neededKwh: number | null;
   solarAvailable: boolean;
+  prices: { start: string; end: string; eurPerKwh: number }[];
+  solarForecast: { start: string; kw: number }[];
   done: boolean;
   lastCheckedAt: string | null;
   lastError: string | null;

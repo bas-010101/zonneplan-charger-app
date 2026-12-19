@@ -101,4 +101,19 @@ describe('LaadService', () => {
     expect(calls.at(-1)?.data.available_current).toBe(13);
     expect((await service.view(HH)).connected).toBe(false);
   });
+
+  it('shows the coming 24 hours of prices in € per kWh and the Solcast half hours', async () => {
+    const now = new Date('2026-12-19T12:00:00Z');
+    const prices = [
+      { start: '2026-12-19T11:00:00Z', end: '2026-12-19T11:15:00Z', price: 2_000_000 },
+      { start: '2026-12-19T12:00:00Z', end: '2026-12-19T12:15:00Z', price: 2_607_041 },
+      { start: '2026-12-20T13:00:00Z', end: '2026-12-20T13:15:00Z', price: 1 }
+    ];
+    const forecast = { detailedForecast: [{ period_start: '2026-12-19T13:30:00+01:00', pv_estimate: 0.4 }] };
+    const { service } = setup(base('disconnected'), prices, { 'sensor.solcast_pv_forecast_voorspelling_vandaag': forecast });
+    await service.tick(HH, now);
+    const view = await service.view(HH, now);
+    expect(view.prices).toEqual([{ start: '2026-12-19T12:00:00Z', end: '2026-12-19T12:15:00Z', eurPerKwh: 0.2607 }]);
+    expect(view.solarForecast).toEqual([{ start: '2026-12-19T12:30:00.000Z', kw: 0.4 }]);
+  });
 });

@@ -21,6 +21,22 @@ import {
 import { DateTime } from 'luxon';
 import { ZONE } from '../planning/local-time';
 
+const DAY_MS = 24 * 3_600_000;
+
+/** Solcast `detailedForecast` lists → half hours with pv_estimate in kW, in time order */
+function solarPeriods(detailedForecasts: unknown[]): { start: string; kw: number }[] {
+  const result: { start: string; kw: number }[] = [];
+  for (const detailed of detailedForecasts) {
+    if (!Array.isArray(detailed)) continue;
+    for (const period of detailed) {
+      const start = Date.parse(period?.period_start);
+      const kw = Number(period?.pv_estimate);
+      if (!Number.isNaN(start) && Number.isFinite(kw)) result.push({ start: new Date(start).toISOString(), kw });
+    }
+  }
+  return result.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+}
+
 /** Smooth the solar surplus over this period, so one cloud does not stop the car */
 const SOLAR_WINDOW_MS = 5 * 60_000;
 /** Ask the charger to authorise a waiting session at most this often */
@@ -70,6 +86,10 @@ export interface LaadView {
   neededKwh: number | null;
   /** Enough sun forecast to offer the solar mode */
   solarAvailable: boolean;
+  /** Price per quarter for the coming 24 hours, € per kWh incl. tax; empty without a Zonneplan link */
+  prices: { start: string; end: string; eurPerKwh: number }[];
+  /** Solcast forecast per half hour for the coming 24 hours, in kW */
+  solarForecast: { start: string; kw: number }[];
   done: boolean;
   lastCheckedAt: string | null;
   lastError: string | null;
@@ -83,6 +103,8 @@ export interface LaadView {
 export class LaadService {
   private queue: Promise<unknown> = Promise.resolve();
   private chargerIds: { chargerId: string | null; installationId: string | null } | null = null;
+  /** Solcast half hours (kW) from the last tick, for the chart */
+  private solarForecast: { start: string; kw: number }[] = [];
 
   constructor(private deps: LaadServiceDeps) {}
 
@@ -173,6 +195,10 @@ export class LaadService {
       plannedSlots: sessie.plannedSlots.filter((s) => Date.parse(s.end) > now.getTime()),
       neededKwh: needed === null ? null : Math.round(needed / 100) / 10,
       solarAvailable: this.solarAvailable(sessie),
+      prices: await this.comingPrices(apiKeyHash, now),
+      solarForecast: this.solarForecast.filter(
+        (p) => Date.parse(p.start) + 30 * 60_000 > now.getTime() && Date.parse(p.start) < now.getTime() + DAY_MS
+      ),
       done: sessie.done,
       lastCheckedAt: sessie.lastCheckedAt,
       lastError: sessie.lastError
@@ -212,6 +238,7 @@ export class LaadService {
         gridExportW: kw(exp),
         socPct: numericState(soc),
         ...(() => {
+          this.solarForecast = solarPeriods([fcToday?.attributes?.detailedForecast, fcTomorrow?.attributes?.detailedForecast]);
           const peak = forecastPeak([fcToday?.attributes?.detailedForecast, fcTomorrow?.attributes?.detailedForecast], now);
           return { solarPeakW: peak?.w ?? null, solarPeakAt: peak?.at ?? null };
         })()
@@ -399,6 +426,18 @@ export class LaadService {
       this.deps.log?.('[LADEN] authorised the session');
     } catch (error: any) {
       this.deps.log?.(`[LADEN] authorising failed: ${error?.message ?? error}`);
+    }
+  }
+
+  /** Prices from now for 24 hours; never fails the view */
+  private async comingPrices(apiKeyHash: string, now: Date) {
+    try {
+      const prices = (await this.deps.getPrices(apiKeyHash)) ?? [];
+      return prices
+        .filter((p) => Date.parse(p.end) > now.getTime() && Date.parse(p.start) < now.getTime() + DAY_MS)
+        .map((p) => ({ start: p.start, end: p.end, eurPerKwh: Math.round(p.price / 1000) / 10_000 }));
+    } catch {
+      return [];
     }
   }
 

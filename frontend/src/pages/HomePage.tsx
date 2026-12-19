@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { AlertTriangle, Calendar, Clock } from 'lucide-react';
 import { LaadView, createAdjustment, deleteAdjustment, getLaden } from '../services/api-client';
 import LadenPanel from '../components/LadenPanel';
+import LadenCharts from '../components/LadenCharts';
 import { useHouseholdData } from '../data/HouseholdDataProvider';
 import { usePlanAction } from '../data/use-plan-action';
 import { homeView } from '../view/home-view';
@@ -94,6 +95,7 @@ export default function HomePage() {
         <h1 className="sr-only">Laden</h1>
         <PushOffBanner />
         <LadenPanel view={laden.view} onChange={laden.set} />
+        <LadenCharts view={laden.view} />
       </div>
     );
   }
