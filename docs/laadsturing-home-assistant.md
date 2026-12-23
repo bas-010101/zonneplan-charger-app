@@ -90,7 +90,7 @@ Optioneel, met de standaardwaarden:
 De Kia geeft zijn percentage via de Kia-cloud vaak laat door. De app neemt daarom het laatste percentage van de Kia en telt de kWh erbij die de Zaptec sindsdien geladen heeft (≈ in de app). Zodra de Kia een nieuw percentage stuurt, rekent de app vanaf dat getal verder. Het doelpercentage wordt ook op die schatting bewaakt.
 
 De Twingo heeft geen koppeling in Home Assistant. In de app zet je met de schuif "Twingo staat nu op …%" hoe vol hij is.
-De app telt daarna de geladen kWh van de Zaptec erbij en toont de geschatte stand met ≈. Zonder invoer rekent hij met een lege accu.
+De app telt daarna de geladen kWh van de Zaptec erbij en toont de geschatte stand met ≈. Zonder invoer rekent hij met `TWINGO_DEFAULT_SOC` (10%).
 
 ## Kosten
 

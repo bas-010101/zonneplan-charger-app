@@ -257,7 +257,7 @@ export interface LaadSlot {
 /** Laadsturing via Home Assistant (GET /api/laden); `enabled: false` on an instance without it */
 export interface LaadView {
   enabled: true;
-  cars: { id: CarId; name: string; alwaysFull: boolean; batteryKwh: number; minCurrentA: number }[];
+  cars: { id: CarId; name: string; alwaysFull: boolean; batteryKwh: number; minCurrentA: number; defaultSocPct: number | null }[];
   car: CarId;
   carDetected: boolean;
   directCurrentA: number;

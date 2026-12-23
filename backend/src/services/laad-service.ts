@@ -115,7 +115,7 @@ const HISTORY_MAX = 50;
 /** Everything the home screen shows */
 export interface LaadView {
   enabled: true;
-  cars: { id: CarId; name: string; alwaysFull: boolean; batteryKwh: number; minCurrentA: number }[];
+  cars: { id: CarId; name: string; alwaysFull: boolean; batteryKwh: number; minCurrentA: number; defaultSocPct: number | null }[];
   car: CarId;
   /** The car was recognised via its plug sensor (or the lack of one) this plug-in */
   carDetected: boolean;
@@ -299,7 +299,7 @@ export class LaadService {
         : null;
     return {
       enabled: true,
-      cars: settings.cars.map((c) => ({ id: c.id, name: c.name, alwaysFull: c.alwaysFull, batteryKwh: c.batteryWh / 1000, minCurrentA: c.minCurrentA })),
+      cars: settings.cars.map((c) => ({ id: c.id, name: c.name, alwaysFull: c.alwaysFull, batteryKwh: c.batteryWh / 1000, minCurrentA: c.minCurrentA, defaultSocPct: c.defaultSocPct ?? null })),
       car: sessie.car,
       carDetected: sessie.connected && sessie.carDetected && !sessie.carManual,
       directCurrentA: this.directCurrent(sessie, car),
@@ -661,8 +661,7 @@ export class LaadService {
       return plugged;
     }
     if (sinceStart < settings.carDetectWaitMs || sessie.carDetected) return null;
-    // Only when every car with a plug sensor clearly said "no cable" or is far from home is it the car without one
-    if (settings.cars.some((c) => c.plugEntity && !(readings.carPlugs?.[c.id]?.off || readings.carPlugs?.[c.id]?.away))) return null;
+    // No sign of a car with a sensor after the wait: in doubt it is the car without one (a late report still corrects it)
     const others = settings.cars.filter((c) => !c.plugEntity);
     if (others.length !== 1) return null;
     if (others[0].id !== sessie.car && sessie.pluggedInNotified) sessie.carCorrected = true;
@@ -859,7 +858,8 @@ export class LaadService {
       sessie.fullNotified = true;
       const kwh = readings.sessionEnergyWh ? ` ${(readings.sessionEnergyWh / 1000).toFixed(1).replace('.', ',')} kWh geladen.` : '';
       const socNow = this.soc(sessie, car, readings);
-      const soc = socNow !== null ? ` Accu op ${socText(socNow, sessie.socSensor, readings)}.` : '';
+      // A car that stopped by itself is full; an estimate would only confuse
+      const soc = socNow !== null && !(carStopped && !car.socEntity) ? ` Accu op ${socText(socNow, sessie.socSensor, readings)}.` : '';
       const what = sessie.done && !car.alwaysFull ? `Doel van ${sessie.kiaTargetPct}% bereikt` : 'De auto is vol';
       await this.notifySafely(apiKeyHash, `${car.name} is klaar`, `Laden gestopt. ${what}.${soc}${kwh}`);
     }
@@ -950,7 +950,9 @@ export class LaadService {
       ? sessie.socSensor ?? (readings.socPct !== null ? { pct: readings.socPct, atWh: readings.sessionEnergyWh ?? 0 } : null)
       : sessie.socInputPct !== null
         ? { pct: sessie.socInputPct, atWh: sessie.socInputAtWh ?? 0 }
-        : null;
+        : car.defaultSocPct !== undefined && sessie.connected
+          ? { pct: car.defaultSocPct, atWh: 0 }
+          : null;
     return estimatedSoc(car, anchor, readings.sessionEnergyWh ?? 0, this.deps.settings.efficiency);
   }
 

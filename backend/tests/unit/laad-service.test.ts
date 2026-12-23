@@ -404,13 +404,9 @@ describe('LaadService', () => {
       states['sensor.zaptec_lader_opladermodus'] = 'connected_requesting';
       await service.tick(HH, t0);
       await service.tick(HH, new Date(t0.getTime() + 3 * 60_000));
-      // Still the old "on": not enough to call it the Twingo
-      expect((await service.view(HH)).carDetected).toBe(false);
-      states[PLUG] = 'off';
-      lastChanged[PLUG] = new Date(t0.getTime() + 3 * 60_000).toISOString();
-      await service.tick(HH, new Date(t0.getTime() + 4 * 60_000));
+      // Only the old "on": in doubt, the Twingo
       expect((await service.view(HH)).car).toBe('twingo');
-      expect(notes.at(-1)).toMatch(/^Het is de Twingo: Geen andere auto meldt een laadkabel/);
+      expect(notes.at(-1)).toMatch(/^Twingo aangesloten \(herkend\)/);
 
       states[PLUG] = 'on';
       lastChanged[PLUG] = new Date(t0.getTime() + 10 * 60_000).toISOString();
@@ -442,7 +438,7 @@ describe('LaadService', () => {
       expect((await service.view(HH)).car).toBe('twingo');
     });
   
-    it('leaves the car as it was when the Kia sensor says nothing, even when its zone says not_home', async () => {
+    it('takes the Twingo when in doubt: the Kia sensor says nothing', async () => {
       const states = { ...base('disconnected'), [PLUG]: 'unknown', 'device_tracker.niro_location': 'not_home', 'zone.home': 'zoning' };
       const { notes, service } = setup(states, null, { 'device_tracker.niro_location': { latitude: 52.0003, longitude: 5.0002 }, 'zone.home': { latitude: 52.0, longitude: 5.0 } }, auto);
       const t0 = new Date('2026-12-23T16:00:00Z');
@@ -451,9 +447,9 @@ describe('LaadService', () => {
       await service.tick(HH, new Date(t0.getTime() + 60_000));
       await service.tick(HH, new Date(t0.getTime() + 3 * 60_000));
       const view = await service.view(HH);
-      expect(view.car).toBe('kia');
-      expect(view.carDetected).toBe(false);
-      expect(notes.at(-1)).toMatch(/^Kia Niro aangesloten:/);
+      expect(view.car).toBe('twingo');
+      expect(view.socPct).toBe(10); // nothing entered: plans with 10%
+      expect(notes.at(-1)).toMatch(/^Twingo aangesloten \(herkend\)/);
     });
   
     it('takes the Kia when it reports charging while the cable sensor says nothing', async () => {

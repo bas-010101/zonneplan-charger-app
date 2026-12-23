@@ -23,6 +23,8 @@ export interface CarConfig {
   locationEntity?: string;
   /** HA binary sensor that is on while the car charges (a second sign that it is at the charger) */
   chargingEntity?: string;
+  /** State of charge to plan with when the car reports none and none was entered */
+  defaultSocPct?: number;
   /** The car always charges to full; no percentage to choose */
   alwaysFull: boolean;
 }
@@ -165,6 +167,7 @@ export function loadLadenSettings(env: NodeJS.ProcessEnv): { laden: LadenSetting
         batteryWh: number('TWINGO_BATTERY_KWH', 22, 5, 200) * 1000,
         minCurrentA: number('TWINGO_MIN_CURRENT', 8, 6, 16),
         maxCurrentA: number('TWINGO_MAX_CURRENT', 8, 6, 32),
+        defaultSocPct: number('TWINGO_DEFAULT_SOC', 10, 0, 100),
         alwaysFull: true
       },
       {

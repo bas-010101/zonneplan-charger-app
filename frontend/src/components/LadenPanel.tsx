@@ -139,7 +139,7 @@ export default function LadenPanel({ view, onChange }: { view: LaadView; onChang
           <div className="mt-4">
             <label htmlFor="car-soc" className="flex justify-between text-sm">
               <span>{car.name} staat nu op</span>
-              <span className="font-bold">{soc === null ? 'onbekend' : `${soc}%`}</span>
+              <span className="font-bold">{soc === null ? (car.defaultSocPct !== null ? `${car.defaultSocPct}% (standaard)` : 'onbekend') : `${soc}%`}</span>
             </label>
             <input
               id="car-soc"
@@ -147,7 +147,7 @@ export default function LadenPanel({ view, onChange }: { view: LaadView; onChang
               min={0}
               max={100}
               step={5}
-              value={soc ?? 0}
+              value={soc ?? car.defaultSocPct ?? 0}
               disabled={busy}
               onChange={(e) => setSoc(Number(e.target.value))}
               onPointerUp={() => soc !== null && soc !== view.socInputPct && choose({ socPct: soc })}
@@ -156,7 +156,7 @@ export default function LadenPanel({ view, onChange }: { view: LaadView; onChang
             />
             <p className="text-[11px] text-slate-500 mt-1">
               {view.socInputPct === null
-                ? 'Onbekend: de app rekent met een lege accu. Lees het percentage af in de auto voor een betere planning.'
+                ? `Niet ingevuld: de app rekent met ${car.defaultSocPct ?? 0}%. Lees het percentage af in de auto voor een betere planning.`
                 : `Geldt voor deze laadsessie; de app telt de geladen kWh erbij${view.socPct !== null ? ` (nu ≈ ${Math.round(view.socPct)}%)` : ''}.`}
             </p>
           </div>
