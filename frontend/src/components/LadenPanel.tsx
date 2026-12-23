@@ -84,7 +84,7 @@ export default function LadenPanel({ view, onChange }: { view: LaadView; onChang
             {charging ? <BatteryCharging className="w-5 h-5" aria-hidden="true" /> : <Plug className="w-5 h-5" aria-hidden="true" />}
           </div>
           <div>
-            <div className="text-xs text-slate-500 dark:text-slate-400">{view.connected ? `${car?.name ?? 'Auto'} aangesloten` : 'Geen auto aangesloten'}</div>
+            <div className="text-xs text-slate-500 dark:text-slate-400">{view.connected ? `${car?.name ?? 'Auto'} aangesloten${view.carDetected ? ' (herkend)' : ''}` : 'Geen auto aangesloten'}</div>
             <div className="text-xl font-bold">{view.connected ? (charging ? `Laadt met ${kw(r?.chargePowerW)}` : view.done ? 'Klaar' : 'Wacht') : 'Laadpaal vrij'}</div>
           </div>
         </div>

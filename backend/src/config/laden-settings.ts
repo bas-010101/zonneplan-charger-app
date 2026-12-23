@@ -17,6 +17,8 @@ export interface CarConfig {
   maxCurrentA: number;
   /** HA sensor with the state of charge in %, when the car reports one */
   socEntity?: string;
+  /** HA binary sensor that is on while the car's charge cable is plugged in, when the car reports one */
+  plugEntity?: string;
   /** The car always charges to full; no percentage to choose */
   alwaysFull: boolean;
 }
@@ -70,6 +72,11 @@ export interface LadenSettings {
   quietFromHour: number;
   /** Slim mode: what the house uses itself (W) and how much of the Solcast forecast to count on */
   houseBaseLoadW: number;
+  /** Pick the car by itself: a car whose plug sensor turns on is the one at the charger, else the car without a sensor */
+  autoDetectCar: boolean;
+  /** How long to wait for a car's plug sensor after plug-in before deciding, and how long a late report may still correct it */
+  carDetectWaitMs: number;
+  carDetectCorrectMs: number;
   /** Energy tax excl. VAT (€/kWh) and the VAT factor: fed-back sun earns price / VAT minus the tax */
   energyTaxEur: number;
   vatFactor: number;
@@ -137,6 +144,9 @@ export function loadLadenSettings(env: NodeJS.ProcessEnv): { laden: LadenSetting
     taperFactor: number('TAPER_FACTOR', 2, 1, 5),
     quietFromHour: number('QUIET_FROM_HOUR', 22, 0, 23),
     houseBaseLoadW: number('HOUSE_BASE_LOAD_W', 400, 0, 10000),
+    autoDetectCar: value('AUTO_DETECT_CAR') !== 'false',
+    carDetectWaitMs: number('CAR_DETECT_WAIT_MINUTES', 2, 0, 30) * 60_000,
+    carDetectCorrectMs: number('CAR_DETECT_CORRECT_MINUTES', 30, 0, 240) * 60_000,
     energyTaxEur: number('ENERGY_TAX_EUR', 0.09161, 0, 1),
     vatFactor: 1 + number('VAT_PCT', 21, 0, 50) / 100,
     solarForecastFactor: number('SOLAR_FORECAST_FACTOR', 0.8, 0.1, 1.5),
@@ -157,6 +167,7 @@ export function loadLadenSettings(env: NodeJS.ProcessEnv): { laden: LadenSetting
         minCurrentA: number('KIA_MIN_CURRENT', 6, 6, 16),
         maxCurrentA: number('KIA_MAX_CURRENT', chargerMax, 6, 32),
         socEntity: value('KIA_SOC_ENTITY') ?? 'sensor.niro_ev_battery_level',
+        plugEntity: value('KIA_PLUG_ENTITY') ?? 'binary_sensor.niro_ev_battery_plug',
         alwaysFull: false
       }
     ]

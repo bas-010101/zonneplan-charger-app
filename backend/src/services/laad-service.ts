@@ -117,6 +117,8 @@ export interface LaadView {
   enabled: true;
   cars: { id: CarId; name: string; alwaysFull: boolean; batteryKwh: number; minCurrentA: number }[];
   car: CarId;
+  /** The car was recognised via its plug sensor (or the lack of one) this plug-in */
+  carDetected: boolean;
   /** Current the Direct mode uses for the chosen car */
   directCurrentA: number;
   cheapBelowEur: number | null;
@@ -188,6 +190,8 @@ export class LaadService {
         if (sessie.car !== choice.car) changes.push(this.car(choice.car as CarId).name);
         if (sessie.car !== choice.car) sessie.socSensor = null;
         sessie.car = choice.car as CarId;
+        // The household knows best: no automatic car choice for the rest of this plug-in
+        sessie.carManual = true;
       }
       if (choice.mode !== undefined) {
         if (!LAAD_MODI.includes(choice.mode as LaadModus)) throw new LaadChoiceError('Onbekende laadmodus.');
@@ -297,6 +301,7 @@ export class LaadService {
       enabled: true,
       cars: settings.cars.map((c) => ({ id: c.id, name: c.name, alwaysFull: c.alwaysFull, batteryKwh: c.batteryWh / 1000, minCurrentA: c.minCurrentA })),
       car: sessie.car,
+      carDetected: sessie.connected && sessie.carDetected && !sessie.carManual,
       directCurrentA: this.directCurrent(sessie, car),
       cheapBelowEur: sessie.cheapBelowEur,
       expectedSolarKwh: sessie.mode === 'slim' && sessie.connected ? Math.round(this.solarBefore(sessie, car, now) / 100) / 10 : null,
@@ -339,6 +344,8 @@ export class LaadService {
     let info: HaState | null;
     try {
       const e = settings.entities;
+      const plugCars = settings.autoDetectCar ? settings.cars.filter((c) => c.plugEntity) : [];
+      const plugStates = await Promise.all(plugCars.map((c) => ha.getState(c.plugEntity!).catch(() => null)));
       const [mode, power, energy, imp, exp, infoState, soc, fcToday, fcTomorrow] = await Promise.all([
         ha.getState(e.chargerMode),
         ha.getState(e.chargePower),
@@ -359,6 +366,13 @@ export class LaadService {
         gridExportW: baseUnitState(exp, true),
         socPct: numericState(soc),
         socUpdatedAt: soc?.last_updated ?? null,
+        carPlugs: Object.fromEntries(
+          plugCars.flatMap((c, i) => {
+            const st = plugStates[i];
+            if (!st || ['unknown', 'unavailable'].includes(st.state)) return [];
+            return [[c.id, { on: st.state === 'on', changedAt: st.last_changed ?? null }]];
+          })
+        ),
         ...(() => {
           this.solarForecast = solarPeriods([fcToday?.attributes?.detailedForecast, fcTomorrow?.attributes?.detailedForecast]);
           const peak = forecastPeak([fcToday?.attributes?.detailedForecast, fcTomorrow?.attributes?.detailedForecast], now);
@@ -403,6 +417,8 @@ export class LaadService {
         pluggedInNotified: false,
         done: false,
         changedByName: null,
+        carManual: false,
+        carDetected: false,
         socInputAtWh: sessie.socInputPct !== null ? 0 : null,
         chargingSeen: false,
         fullNotified: false,
@@ -421,7 +437,7 @@ export class LaadService {
       this.deps.log?.(`[LADEN] plugged in (${readings.chargerMode}); car=${sessie.car} mode=${sessie.mode}`);
     } else if (!connected && sessie.connected) {
       await this.archive(apiKeyHash, sessie, now);
-      Object.assign(sessie, { readyDate: null, cost: { gridWh: 0, solarWh: 0, costEur: 0, unpricedWh: 0 }, plugInPrices: [], lastEnergyWh: null, connected: false, plannedSlots: [], plannedForWh: null, solarSamples: [], done: false, socInputPct: null, socInputAtWh: null, socSensor: null, actionToken: null, directCurrentA: {} });
+      Object.assign(sessie, { lastUnplugAt: now.toISOString(), carManual: false, carDetected: false, readyDate: null, cost: { gridWh: 0, solarWh: 0, costEur: 0, unpricedWh: 0 }, plugInPrices: [], lastEnergyWh: null, connected: false, plannedSlots: [], plannedForWh: null, solarSamples: [], done: false, socInputPct: null, socInputAtWh: null, socSensor: null, actionToken: null, directCurrentA: {} });
       this.deps.log?.('[LADEN] unplugged');
       // Leave the charger usable without the app: full current again
       await this.applyCurrent(apiKeyHash, sessie, settings.maxCurrentA, now);
@@ -437,6 +453,16 @@ export class LaadService {
     }
 
     await this.countCost(apiKeyHash, sessie, readings, now);
+    const detected = this.detectCar(sessie, readings, now);
+    if (detected && detected.id !== sessie.car) {
+      this.switchCar(sessie, detected.id);
+      this.deps.log?.(`[LADEN] car detected: ${detected.id}`);
+      sessie.lastReadings = readings;
+      await this.save(apiKeyHash, sessie);
+      // Read the new car's own sensors before deciding
+      return this.tickNow(apiKeyHash, now);
+    }
+    if (detected) sessie.carDetected = true;
     const decision = await this.decide(apiKeyHash, sessie, car, readings, now);
     sessie.lastReason = decision?.reason ?? 'Laadsturing staat uit: de lader laadt zoals hij zelf wil.';
 
@@ -461,15 +487,27 @@ export class LaadService {
       await this.applyCurrent(apiKeyHash, sessie, settings.maxCurrentA, now);
     }
 
-    if (!sessie.pluggedInNotified) {
+    // The plug-in message waits a moment for the car to be recognised
+    const waiting = this.detecting(sessie, now) && !sessie.carDetected;
+    if (!sessie.pluggedInNotified && !waiting) {
       sessie.pluggedInNotified = true;
       sessie.actionToken ??= newActionToken(apiKeyHash);
+      const how = sessie.carDetected ? ' (herkend)' : '';
       await this.notifySafely(
         apiKeyHash,
-        `${car.name} aangesloten`,
+        `${car.name} aangesloten${how}`,
         `${modeName(sessie.mode, sessie.readyTime)}. ${sessie.lastReason} Kies hieronder of tik om te wijzigen.`,
         undefined,
         { actions: this.actionsFor(sessie), actionToken: sessie.actionToken }
+      );
+    } else if (sessie.pluggedInNotified && sessie.carDetected && sessie.carCorrected) {
+      sessie.carCorrected = false;
+      await this.notifySafely(
+        apiKeyHash,
+        `Het is de ${car.name}`,
+        `Home Assistant meldt dat de ${car.name} aan de lader hangt. ${modeName(sessie.mode, sessie.readyTime)}. ${sessie.lastReason ?? ''}`.trim(),
+        undefined,
+        { actions: this.actionsFor(sessie), actionToken: sessie.actionToken ?? newActionToken(apiKeyHash) }
       );
     }
 
@@ -584,6 +622,49 @@ export class LaadService {
     const rest = cheap ? ` De rest (${kwhText(gridWh)}) ${lowerFirst(cheap.reason.replace(/\.$/, ''))}.` : ' Dat is genoeg, dus geen stroom van het net gepland.';
     if (sun.currentA > 0) return { ...sun, reason: `Slim: ${lowerFirst(sun.reason)}${rest}` };
     return { ...sun, reason: `Slim: ${solarText}.${rest}` };
+  }
+
+  /** Still within the time after plug-in in which the car may be recognised */
+  private detecting(sessie: LaadSessie, now: Date): boolean {
+    const { settings } = this.deps;
+    if (!settings.autoDetectCar || sessie.carManual || !sessie.sessionStartedAt) return false;
+    return now.getTime() - Date.parse(sessie.sessionStartedAt) < settings.carDetectWaitMs;
+  }
+
+  /**
+   * Which car is at the charger: one whose plug sensor is on (and changed after the last unplug, so an old report
+   * does not count); after the wait, the car without a plug sensor. null = no (new) answer.
+   */
+  private detectCar(sessie: LaadSessie, readings: LaadReadings, now: Date): CarConfig | null {
+    const { settings } = this.deps;
+    if (!settings.autoDetectCar || sessie.carManual || !sessie.connected || !sessie.sessionStartedAt) return null;
+    const sinceStart = now.getTime() - Date.parse(sessie.sessionStartedAt);
+    if (sinceStart > settings.carDetectCorrectMs) return null;
+    const unplug = sessie.lastUnplugAt ? Date.parse(sessie.lastUnplugAt) : 0;
+    const plugged = settings.cars.find((c) => {
+      const p = readings.carPlugs?.[c.id];
+      return p?.on && (!p.changedAt || Date.parse(p.changedAt) > unplug);
+    });
+    if (plugged) {
+      if (plugged.id !== sessie.car && sessie.pluggedInNotified) sessie.carCorrected = true;
+      return plugged;
+    }
+    if (sinceStart < settings.carDetectWaitMs || sessie.carDetected) return null;
+    // No car reported a cable: the car without a plug sensor
+    const others = settings.cars.filter((c) => !c.plugEntity);
+    return others.length === 1 ? others[0] : null;
+  }
+
+  private switchCar(sessie: LaadSessie, id: CarId) {
+    sessie.car = id;
+    sessie.carDetected = true;
+    sessie.socSensor = null;
+    sessie.directCurrentA = {};
+    sessie.plannedSlots = [];
+    sessie.plannedForWh = null;
+    sessie.done = false;
+    sessie.lastSetAt = null;
+    sessie.resumeRequested = sessie.mode !== 'uit';
   }
 
   /** Price now, and the dearest quarter the whole need would take if charged from the grid in the cheapest quarters */

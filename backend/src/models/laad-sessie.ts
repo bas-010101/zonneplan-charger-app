@@ -17,6 +17,8 @@ export interface LaadReadings {
   solarPeakAt?: string | null;
   /** When Home Assistant last got a state of charge from the car */
   socUpdatedAt?: string | null;
+  /** Plug sensors of the cars that have one: on/off and when that last changed */
+  carPlugs?: Partial<Record<CarId, { on: boolean; changedAt: string | null }>>;
 }
 
 /**
@@ -75,6 +77,13 @@ export interface LaadSessie {
   lastResumeAt: string | null;
   /** The last current set followed the sun (for the update-interval hold) */
   lastDecisionSolar: boolean;
+  /** The household picked the car this plug-in: no automatic choice any more */
+  carManual: boolean;
+  /** The car was chosen automatically this plug-in */
+  carDetected: boolean;
+  lastUnplugAt: string | null;
+  /** The car changed after the plug-in message went out: tell the household */
+  carCorrected: boolean;
   /** Costs of this plug-in: energy from the grid and from the sun, what the grid part cost, and grid energy without a price */
   cost: SessionCost;
   /** Session energy at the last tick, to count what came in since */
@@ -153,6 +162,10 @@ export function defaultLaadSessie(defaults: { readyTime: string; kiaTargetPct: n
     resumeRequested: false,
     lastResumeAt: null,
     lastDecisionSolar: false,
+    carManual: false,
+    carDetected: false,
+    lastUnplugAt: null,
+    carCorrected: false,
     cost: { gridWh: 0, solarWh: 0, costEur: 0, unpricedWh: 0 },
     lastEnergyWh: null,
     plugInPrices: []

@@ -96,6 +96,10 @@ De app telt daarna de geladen kWh van de Zaptec erbij en toont de geschatte stan
 
 Per keer aansluiten telt de app de geladen kWh: het deel dat de zon dekte (wat de auto trekt min wat van het net komt) telt tegen de terugleverprijs, de rest tegen de kwartierprijs van Zonneplan (incl. belasting). "Bespaard" vergelijkt met direct op vol vermogen laden vanaf het aansluiten. Na loskoppelen komt de sessie in het overzicht (laatste 50) en in de teller "Totaal bespaard" (blijft altijd staan).
 
+## Auto herkennen
+
+Na het aansluiten kijkt de app naar `KIA_PLUG_ENTITY` (standaard `binary_sensor.niro_ev_battery_plug`, de stekker-sensor van de Kia-integratie). Gaat die aan, dan is het de Kia. Meldt de Kia binnen `CAR_DETECT_WAIT_MINUTES` (2) niets, dan is het de Twingo. Een late melding van de Kia zet het binnen `CAR_DETECT_CORRECT_MINUTES` (30) nog recht, met een pushbericht. Een oude "aan" van voor het vorige loskoppelen telt niet. Kies je zelf een auto, dan blijft die staan. Uitzetten: `AUTO_DETECT_CAR=false`.
+
 ## Meldingen
 
 - **Aangesloten:** met knoppen voor de andere laadkeuzes (Direct laden, Goedkoopst, Op zon als er genoeg zon voorspeld is).

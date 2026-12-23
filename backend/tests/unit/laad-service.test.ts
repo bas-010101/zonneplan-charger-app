@@ -4,16 +4,18 @@ import { LaadService } from '../../src/services/laad-service';
 import { HomeAssistantClient } from '../../src/clients/home-assistant-client';
 
 const HH = 'household';
+/** last_changed per entity, for the plug sensor tests */
+const lastChanged: Record<string, string> = {};
 
-function setup(states: Record<string, string>, prices: any[] | null = [], attributes: Record<string, any> = {}) {
-  const settings = loadLadenSettings({ HA_URL: 'http://ha:8123', HA_TOKEN: 't' }).laden!;
+function setup(states: Record<string, string>, prices: any[] | null = [], attributes: Record<string, any> = {}, env: Record<string, string> = { AUTO_DETECT_CAR: 'false' }) {
+  const settings = loadLadenSettings({ HA_URL: 'http://ha:8123', HA_TOKEN: 't', ...env }).laden!;
   const calls: { service: string; data: any }[] = [];
   const notes: string[] = [];
   const extras: any[] = [];
   const ha = {
     getState: jest.fn(async (id: string) => {
       if (id === settings.entities.chargerInfo) return { entity_id: id, state: 'on', attributes: { id: 'charger-1', installation_id: 'inst-1' } };
-      return id in states ? { entity_id: id, state: states[id], attributes: attributes[id] ?? {} } : null;
+      return id in states ? { entity_id: id, state: states[id], attributes: attributes[id] ?? {}, last_changed: lastChanged[id] } : null;
     }),
     callService: jest.fn(async (domain: string, service: string, data: any) => {
       calls.push({ service: `${domain}.${service}`, data });
@@ -368,5 +370,57 @@ describe('LaadService', () => {
     states['sensor.electricity_meter_energieproductie'] = '6';
     await service.tick(HH, new Date(now.getTime() + 20 * 60_000));
     expect((await service.view(HH)).currentA).toBe(8);
+  });
+
+  describe('recognises the car', () => {
+    const PLUG = 'binary_sensor.niro_ev_battery_plug';
+    const auto = { AUTO_DETECT_CAR: 'true' };
+
+    it('takes the Kia when its cable sensor turns on, and says so in the plug-in message', async () => {
+      const states = { ...base('disconnected'), [PLUG]: 'off' };
+      const { notes, service } = setup(states, null, {}, auto);
+      const t0 = new Date('2026-12-23T16:00:00Z');
+      await service.tick(HH, t0);
+      states['sensor.zaptec_lader_opladermodus'] = 'connected_requesting';
+      await service.tick(HH, new Date(t0.getTime() + 60_000));
+      expect(notes).toEqual([]); // waits for the car to report
+      states[PLUG] = 'on';
+      lastChanged[PLUG] = new Date(t0.getTime() + 90_000).toISOString();
+      await service.tick(HH, new Date(t0.getTime() + 120_000));
+      expect((await service.view(HH)).car).toBe('kia');
+      expect(notes[0]).toMatch(/^Kia Niro aangesloten \(herkend\)/);
+    });
+
+    it('takes the Twingo when no Kia cable shows up, and corrects to the Kia on a late report', async () => {
+      const states = { ...base('disconnected'), [PLUG]: 'on' };
+      lastChanged[PLUG] = '2026-12-22T08:00:00Z';
+      const { notes, service } = setup(states, null, {}, auto);
+      const t0 = new Date('2026-12-23T16:00:00Z');
+      // The Kia was at the charger before and left: its sensor still says on from yesterday
+      states['sensor.zaptec_lader_opladermodus'] = 'connected_requesting';
+      await service.tick(HH, new Date(t0.getTime() - 3_600_000));
+      states['sensor.zaptec_lader_opladermodus'] = 'disconnected';
+      await service.tick(HH, new Date(t0.getTime() - 60_000));
+      states['sensor.zaptec_lader_opladermodus'] = 'connected_requesting';
+      await service.tick(HH, t0);
+      await service.tick(HH, new Date(t0.getTime() + 3 * 60_000));
+      expect((await service.view(HH)).car).toBe('twingo');
+      expect(notes.at(-1)).toMatch(/^Twingo aangesloten \(herkend\)/);
+
+      lastChanged[PLUG] = new Date(t0.getTime() + 10 * 60_000).toISOString();
+      await service.tick(HH, new Date(t0.getTime() + 11 * 60_000));
+      expect((await service.view(HH)).car).toBe('kia');
+      expect(notes.at(-1)).toMatch(/^Het is de Kia Niro: Home Assistant meldt/);
+    });
+
+    it('keeps the car the household picked', async () => {
+      const states = { ...base('connected_requesting'), [PLUG]: 'off' };
+      const { service } = setup(states, null, {}, auto);
+      const t0 = new Date('2026-12-23T16:00:00Z');
+      await service.tick(HH, t0);
+      await service.choose(HH, { car: 'kia' }, new Date(t0.getTime() + 60_000));
+      await service.tick(HH, new Date(t0.getTime() + 5 * 60_000));
+      expect((await service.view(HH)).car).toBe('kia');
+    });
   });
 });

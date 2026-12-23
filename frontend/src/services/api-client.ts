@@ -259,6 +259,7 @@ export interface LaadView {
   enabled: true;
   cars: { id: CarId; name: string; alwaysFull: boolean; batteryKwh: number; minCurrentA: number }[];
   car: CarId;
+  carDetected: boolean;
   directCurrentA: number;
   cheapBelowEur: number | null;
   expectedSolarKwh: number | null;
