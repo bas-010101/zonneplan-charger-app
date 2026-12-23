@@ -1,7 +1,10 @@
+import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { isCharging, kw } from '../view/laden-view';
 import { Moon, Settings, Sun, Zap } from 'lucide-react';
 import { useHouseholdData } from '../data/HouseholdDataProvider';
 import { headerCarStatus } from '../view/home-view';
+import { useLaden } from '../data/LadenProvider';
 import { useTheme } from '../theme';
 
 const DOT_CLASS = {
@@ -15,8 +18,30 @@ const DOT_CLASS = {
 export default function Header() {
   const { plan, link } = useHouseholdData();
   const { pathname } = useLocation();
+  // The server's version (commit + build time) when it has one, else this bundle's own build moment
+  const [version, setVersion] = useState(__APP_VERSION__);
+  useEffect(() => {
+    fetch('/api/health')
+      .then((res) => res.json())
+      .then((json) => {
+        const v = json?.data?.version;
+        if (typeof v === 'string' && v !== 'dev') setVersion(json.data.buildTime ? `${v} · ${json.data.buildTime}` : v);
+      })
+      .catch(() => undefined);
+  }, []);
   const { theme, toggle } = useTheme();
-  const status = headerCarStatus(plan, link);
+  const laden = useLaden().view;
+  // With the laadsturing the Zonneplan charger is not used: show the Zaptec's state, or nothing while loading
+  const status =
+    laden === undefined
+      ? { dot: 'none' as const, text: null, pulse: false }
+      : laden
+        ? laden.connected
+          ? isCharging(laden)
+            ? { dot: 'green' as const, text: `Laadt · ${kw(laden.readings?.chargePowerW)}`, pulse: true }
+            : { dot: 'green' as const, text: 'Auto aangesloten', pulse: false }
+          : { dot: 'grey' as const, text: 'Geen auto aangesloten', pulse: false }
+        : headerCarStatus(plan, link);
   const onSettings = pathname === '/settings' || pathname === '/zonneplan';
 
   return (
@@ -27,7 +52,10 @@ export default function Header() {
             <Zap className="w-4 h-4 fill-white" aria-hidden="true" />
           </div>
           <div>
-            <span className="font-bold text-base tracking-tight text-slate-900 dark:text-slate-100 block leading-tight">Laadplanner</span>
+            <span className="font-bold text-base tracking-tight text-slate-900 dark:text-slate-100 leading-tight flex items-baseline gap-1.5">
+              Laadplanner
+              <span className="text-[0.625rem] font-medium tracking-normal text-slate-500 dark:text-slate-400 tabular-nums">{version}</span>
+            </span>
             {status.text && (
               <span className="text-[0.6875rem] text-slate-500 dark:text-slate-400 font-medium flex items-center gap-1.5">
                 <span className={`w-1.5 h-1.5 rounded-full ${DOT_CLASS[status.dot]} ${status.pulse ? 'motion-safe:animate-pulse' : ''}`} aria-hidden="true" />

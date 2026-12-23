@@ -157,6 +157,8 @@ const ZonneplanCard = forwardRef<HTMLElement>(function ZonneplanCard(_props, ref
             {link.lastCheckedAt && <span className="text-[0.6875rem] text-slate-400 shrink-0">Controle om {formatClockTime(link.lastCheckedAt)}</span>}
           </div>
 
+          {/* Without a Zonneplan charger there is nothing to read out here (laadsturing via Home Assistant) */}
+          {link.chargePoints.length > 0 && (
           <div className="grid grid-cols-2 gap-2 text-xs">
             <div className="p-2.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl">
               <span className="text-[0.6875rem] text-slate-400 block">Laadpaal</span>
@@ -169,8 +171,9 @@ const ZonneplanCard = forwardRef<HTMLElement>(function ZonneplanCard(_props, ref
               </span>
             </div>
           </div>
+          )}
 
-          {link.chargePoints.length === 0 && <p className="text-xs text-amber-700 dark:text-amber-400">Geen laadpaal gevonden in dit account.</p>}
+          {link.chargePoints.length === 0 && <p className="text-xs text-slate-500 dark:text-slate-400">Gekoppeld voor de stroomprijzen. De laadpaal zelf wordt via Home Assistant aangestuurd.</p>}
 
           {link.chargePoints.length > 1 && (
             <div className="space-y-1">

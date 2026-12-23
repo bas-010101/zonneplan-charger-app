@@ -17,6 +17,7 @@ function baseLink(overrides: Partial<ZonneplanLink> = {}): ZonneplanLink {
     chargePoints: [{ connectionUuid: 'conn-1', chargePointUuid: 'cp-1', label: 'Laadpaal' }],
     vehicles: [],
     connectionUuid: 'conn-1',
+    priceConnectionUuid: 'conn-1',
     chargePointUuid: 'cp-1',
     vehicleUuid: null,
     linkedAt: NOW.toISOString(),

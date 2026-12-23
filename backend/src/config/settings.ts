@@ -1,3 +1,5 @@
+import { LadenSettings, loadLadenSettings } from './laden-settings';
+
 /**
  * Instance settings, read and checked once at start (spec 004 FR-003/FR-004, contracts/configuration.md).
  * main.ts refuses to start while there are errors, so the rest of the code can rely on getSettings().
@@ -18,6 +20,8 @@ export interface Settings {
   publicDir: string;
   /** Image build time; polling waits while the clock is earlier (Pi without RTC before NTP sync) */
   buildTime?: Date;
+  /** Zaptec steering through Home Assistant; null keeps the original Zonneplan charge plans */
+  laden: LadenSettings | null;
 }
 
 export const MIN_HOUSEHOLD_KEY_LENGTH = 32;
@@ -63,6 +67,9 @@ export function loadSettings(env: NodeJS.ProcessEnv = process.env): { settings: 
     errors.push('[config] Set both VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY, or neither');
   }
 
+  const ladenResult = loadLadenSettings(env);
+  errors.push(...ladenResult.errors);
+
   const buildTimeRaw = value('BUILD_TIME');
   const buildTime = buildTimeRaw && !Number.isNaN(Date.parse(buildTimeRaw)) ? new Date(buildTimeRaw) : undefined;
 
@@ -77,7 +84,8 @@ export function loadSettings(env: NodeJS.ProcessEnv = process.env): { settings: 
       vapidPublicKey,
       vapidPrivateKey,
       publicDir: value('PUBLIC_DIR') ?? '/app/public',
-      buildTime
+      buildTime,
+      laden: ladenResult.laden
     },
     errors,
     warnings

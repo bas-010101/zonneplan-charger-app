@@ -9,6 +9,10 @@ gets a push notification with the plan, and can skip a moment or pick another on
 
 ![Laadplanner: the home screen with the next charge moment and savings, picking another moment, the weekly schedule, and the settings](docs/images/laadplanner.png)
 
+> [!NOTE]
+> **Deze fork** kan ook een Zaptec-laadpaal aansturen via Home Assistant (zon, goedkoopste kwartieren, per auto).
+> Zie [docs/laadsturing-home-assistant.md](docs/laadsturing-home-assistant.md).
+
 > [!IMPORTANT]
 > This project uses Zonneplan's **unofficial** app API. It can break at any time without notice. It is **not**
 > affiliated with, endorsed by or supported by Zonneplan. Use it at your own risk.

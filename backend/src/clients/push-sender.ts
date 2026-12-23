@@ -22,6 +22,9 @@ export interface PushNotificationPayload {
     targetLocalDateTime?: string;
     targetSource?: string;
     changedByName?: string;
+    /** Choice buttons (laadsturing); the service worker posts the chosen one with the token */
+    actions?: { action: string; title: string }[];
+    actionToken?: string;
   };
 }
 
@@ -62,6 +65,22 @@ export class PushSender {
     const failureCount = devices.length - successCount;
     console.log(`[push] sent ${successCount}/${devices.length}${gone.length ? `, ${gone.length} subscription(s) gone` : ''}`);
     return { successCount, failureCount, gone };
+  }
+
+  /** Payload with a free text, for the laadsturing; opens the home screen */
+  static createTextPayload(
+    householdId: string,
+    event: string,
+    title: string,
+    body: string,
+    extra?: { actions: { action: string; title: string }[]; actionToken: string }
+  ): PushNotificationPayload {
+    const data: PushNotificationPayload['data'] = { event, timestamp: new Date().toISOString(), householdId, notificationId: `${event}-${Date.now()}`, deepLink: '/' };
+    if (extra && extra.actions.length > 0) {
+      data.actions = extra.actions;
+      data.actionToken = extra.actionToken;
+    }
+    return { notification: { title, body }, data };
   }
 
   /** Payload for a charge-plan outcome (spec 002 contracts/fcm-payload.json, spec 002 US4) */

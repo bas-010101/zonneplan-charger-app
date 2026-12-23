@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, Calendar, Clock } from 'lucide-react';
 import { createAdjustment, deleteAdjustment } from '../services/api-client';
+import { useLaden } from '../data/LadenProvider';
+import LadenPanel from '../components/LadenPanel';
+import LadenCharts from '../components/LadenCharts';
 import { useHouseholdData } from '../data/HouseholdDataProvider';
 import { usePlanAction } from '../data/use-plan-action';
 import { homeView } from '../view/home-view';
@@ -77,6 +80,26 @@ export default function HomePage() {
   const { busy, message, run } = usePlanAction();
   const [sheetOpen, setSheetOpen] = useState(false);
   const view = homeView(plan, link);
+  const laden = useLaden();
+
+  // Laadsturing via Home Assistant: its own home screen instead of the Zonneplan charge plans
+  if (laden.view === undefined) {
+    return (
+      <div className="max-w-md mx-auto px-4 py-5 space-y-4">
+        <LoadingCard />
+      </div>
+    );
+  }
+  if (laden.view) {
+    return (
+      <div className="max-w-md mx-auto px-4 py-5 space-y-4">
+        <h1 className="sr-only">Laden</h1>
+        <PushOffBanner />
+        <LadenPanel view={laden.view} onChange={laden.set} />
+        <LadenCharts view={laden.view} />
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-md mx-auto px-4 py-5 space-y-4">
@@ -137,3 +160,4 @@ export default function HomePage() {
     </div>
   );
 }
+

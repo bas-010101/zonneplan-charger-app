@@ -231,6 +231,26 @@ export class ZonneplanClient {
     return result;
   }
 
+  /**
+   * The account's connections with the types of their active contracts. Used to find the electricity
+   * connection for prices when the household has no Zonneplan charger (laadsturing via Home Assistant).
+   */
+  async listConnections(accessToken: string): Promise<{ uuid: string; contractTypes: string[] }[]> {
+    const data = await this.getData(accessToken, '/user-accounts/me');
+    const now = Date.now();
+    const result: { uuid: string; contractTypes: string[] }[] = [];
+    for (const group of data?.address_groups ?? []) {
+      for (const connection of group?.connections ?? []) {
+        if (typeof connection?.uuid !== 'string') continue;
+        const contractTypes = (connection?.contracts ?? [])
+          .filter((c: any) => !c?.end_date || new Date(c.end_date).getTime() >= now)
+          .map((c: any) => String(c?.type ?? ''));
+        result.push({ uuid: connection.uuid, contractTypes });
+      }
+    }
+    return result;
+  }
+
   /** Current charger state, active plan and vehicles */
   async getChargePoint(accessToken: string, ref: { connectionUuid: string; chargePointUuid: string }): Promise<ChargePointObservation> {
     const data = await this.getData(accessToken, `/connections/${ref.connectionUuid}/charge-points/${ref.chargePointUuid}`);
