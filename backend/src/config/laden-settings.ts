@@ -19,6 +19,8 @@ export interface CarConfig {
   socEntity?: string;
   /** HA binary sensor that is on while the car's charge cable is plugged in, when the car reports one */
   plugEntity?: string;
+  /** HA device tracker of the car: a cable plugged in while the car is not home is another charger */
+  locationEntity?: string;
   /** The car always charges to full; no percentage to choose */
   alwaysFull: boolean;
 }
@@ -168,6 +170,7 @@ export function loadLadenSettings(env: NodeJS.ProcessEnv): { laden: LadenSetting
         maxCurrentA: number('KIA_MAX_CURRENT', chargerMax, 6, 32),
         socEntity: value('KIA_SOC_ENTITY') ?? 'sensor.niro_ev_battery_level',
         plugEntity: value('KIA_PLUG_ENTITY') ?? 'binary_sensor.niro_ev_battery_plug',
+        locationEntity: value('KIA_LOCATION_ENTITY') ?? 'device_tracker.niro_location',
         alwaysFull: false
       }
     ]

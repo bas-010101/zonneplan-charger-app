@@ -98,7 +98,7 @@ Per keer aansluiten telt de app de geladen kWh: het deel dat de zon dekte (wat d
 
 ## Auto herkennen
 
-Na het aansluiten kijkt de app naar `KIA_PLUG_ENTITY` (standaard `binary_sensor.niro_ev_battery_plug`, de stekker-sensor van de Kia-integratie). Gaat die aan, dan is het de Kia. Meldt de Kia binnen `CAR_DETECT_WAIT_MINUTES` (2) niets, dan is het de Twingo. Een late melding van de Kia zet het binnen `CAR_DETECT_CORRECT_MINUTES` (30) nog recht, met een pushbericht. Een oude "aan" van voor het vorige loskoppelen telt niet. Kies je zelf een auto, dan blijft die staan. Uitzetten: `AUTO_DETECT_CAR=false`.
+Na het aansluiten kijkt de app naar `KIA_PLUG_ENTITY` (standaard `binary_sensor.niro_ev_battery_plug`, de stekker-sensor van de Kia-integratie). Gaat die aan, dan is het de Kia. Meldt de Kia binnen `CAR_DETECT_WAIT_MINUTES` (2) niets, dan is het de Twingo. Een late melding van de Kia zet het binnen `CAR_DETECT_CORRECT_MINUTES` (30) nog recht, met een pushbericht. Een oude "aan" van voor het vorige loskoppelen telt niet. Staat de Kia volgens `KIA_LOCATION_ENTITY` (standaard `device_tracker.niro_location`) niet thuis, dan hangt zijn kabel ergens anders en telt hij niet. Zegt de stekker-sensor niets (`unknown`) terwijl de Kia thuis is, dan kiest de app niet zelf en blijft de laatst gekozen auto staan. Kies je zelf een auto, dan blijft die staan. Uitzetten: `AUTO_DETECT_CAR=false`.
 
 ## Meldingen
 

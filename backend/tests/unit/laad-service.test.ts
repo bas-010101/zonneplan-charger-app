@@ -422,5 +422,32 @@ describe('LaadService', () => {
       await service.tick(HH, new Date(t0.getTime() + 5 * 60_000));
       expect((await service.view(HH)).car).toBe('kia');
     });
+  
+    it('does not take the Kia when it is plugged in somewhere else', async () => {
+      const states = { ...base('disconnected'), [PLUG]: 'off', 'device_tracker.niro_location': 'not_home' };
+      const { service } = setup(states, null, {}, auto);
+      const t0 = new Date('2026-12-23T16:00:00Z');
+      await service.tick(HH, t0);
+      states['sensor.zaptec_lader_opladermodus'] = 'connected_requesting';
+      states[PLUG] = 'on';
+      lastChanged[PLUG] = new Date(t0.getTime() + 30_000).toISOString();
+      await service.tick(HH, new Date(t0.getTime() + 60_000));
+      await service.tick(HH, new Date(t0.getTime() + 3 * 60_000));
+      expect((await service.view(HH)).car).toBe('twingo');
+    });
+  
+    it('leaves the car as it was when the Kia sensor says nothing at home', async () => {
+      const states = { ...base('disconnected'), [PLUG]: 'unknown', 'device_tracker.niro_location': 'home' };
+      const { notes, service } = setup(states, null, {}, auto);
+      const t0 = new Date('2026-12-23T16:00:00Z');
+      await service.choose(HH, { car: 'kia' }, t0);
+      states['sensor.zaptec_lader_opladermodus'] = 'connected_requesting';
+      await service.tick(HH, new Date(t0.getTime() + 60_000));
+      await service.tick(HH, new Date(t0.getTime() + 3 * 60_000));
+      const view = await service.view(HH);
+      expect(view.car).toBe('kia');
+      expect(view.carDetected).toBe(false);
+      expect(notes.at(-1)).toMatch(/^Kia Niro aangesloten:/);
+    });
   });
 });

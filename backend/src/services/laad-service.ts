@@ -346,6 +346,9 @@ export class LaadService {
       const e = settings.entities;
       const plugCars = settings.autoDetectCar ? settings.cars.filter((c) => c.plugEntity) : [];
       const plugStates = await Promise.all(plugCars.map((c) => ha.getState(c.plugEntity!).catch(() => null)));
+      const locationStates = await Promise.all(
+        plugCars.map((c) => (c.locationEntity ? ha.getState(c.locationEntity).catch(() => null) : Promise.resolve(null)))
+      );
       const [mode, power, energy, imp, exp, infoState, soc, fcToday, fcTomorrow] = await Promise.all([
         ha.getState(e.chargerMode),
         ha.getState(e.chargePower),
@@ -369,8 +372,12 @@ export class LaadService {
         carPlugs: Object.fromEntries(
           plugCars.flatMap((c, i) => {
             const st = plugStates[i];
-            if (!st || ['unknown', 'unavailable'].includes(st.state)) return [];
-            return [[c.id, { on: st.state === 'on', changedAt: st.last_changed ?? null }]];
+            // Known to be somewhere else (not_home or another zone): its cable is in another charger
+            const loc = locationStates[i]?.state;
+            const away = loc !== undefined && !['home', 'unknown', 'unavailable'].includes(loc);
+            // A sensor that says nothing (unknown) leaves the car open, unless the car is away
+            if (!st || ['unknown', 'unavailable'].includes(st.state)) return away ? [[c.id, { on: false, changedAt: null, away }]] : [];
+            return [[c.id, { on: st.state === 'on', changedAt: st.last_changed ?? null, away }]];
           })
         ),
         ...(() => {
@@ -643,14 +650,15 @@ export class LaadService {
     const unplug = sessie.lastUnplugAt ? Date.parse(sessie.lastUnplugAt) : 0;
     const plugged = settings.cars.find((c) => {
       const p = readings.carPlugs?.[c.id];
-      return p?.on && (!p.changedAt || Date.parse(p.changedAt) > unplug);
+      return p?.on && !p.away && (!p.changedAt || Date.parse(p.changedAt) > unplug);
     });
     if (plugged) {
       if (plugged.id !== sessie.car && sessie.pluggedInNotified) sessie.carCorrected = true;
       return plugged;
     }
     if (sinceStart < settings.carDetectWaitMs || sessie.carDetected) return null;
-    // No car reported a cable: the car without a plug sensor
+    // Only when every car with a plug sensor said "no cable" (or is away) is it the car without one
+    if (settings.cars.some((c) => c.plugEntity && !readings.carPlugs?.[c.id])) return null;
     const others = settings.cars.filter((c) => !c.plugEntity);
     return others.length === 1 ? others[0] : null;
   }
