@@ -396,7 +396,7 @@ describe('LaadService', () => {
       lastChanged[PLUG] = '2026-12-22T08:00:00Z';
       const { notes, service } = setup(states, null, {}, auto);
       const t0 = new Date('2026-12-23T16:00:00Z');
-      // The Kia was at the charger before and left: its sensor still says on from yesterday
+      // The Kia was at the charger before and left; an old "on" from yesterday does not count, its "off" does
       states['sensor.zaptec_lader_opladermodus'] = 'connected_requesting';
       await service.tick(HH, new Date(t0.getTime() - 3_600_000));
       states['sensor.zaptec_lader_opladermodus'] = 'disconnected';
@@ -404,9 +404,15 @@ describe('LaadService', () => {
       states['sensor.zaptec_lader_opladermodus'] = 'connected_requesting';
       await service.tick(HH, t0);
       await service.tick(HH, new Date(t0.getTime() + 3 * 60_000));
+      // Still the old "on": not enough to call it the Twingo
+      expect((await service.view(HH)).carDetected).toBe(false);
+      states[PLUG] = 'off';
+      lastChanged[PLUG] = new Date(t0.getTime() + 3 * 60_000).toISOString();
+      await service.tick(HH, new Date(t0.getTime() + 4 * 60_000));
       expect((await service.view(HH)).car).toBe('twingo');
-      expect(notes.at(-1)).toMatch(/^Twingo aangesloten \(herkend\)/);
+      expect(notes.at(-1)).toMatch(/^Het is de Twingo: Geen andere auto meldt een laadkabel/);
 
+      states[PLUG] = 'on';
       lastChanged[PLUG] = new Date(t0.getTime() + 10 * 60_000).toISOString();
       await service.tick(HH, new Date(t0.getTime() + 11 * 60_000));
       expect((await service.view(HH)).car).toBe('kia');
@@ -424,8 +430,8 @@ describe('LaadService', () => {
     });
   
     it('does not take the Kia when it is plugged in somewhere else', async () => {
-      const states = { ...base('disconnected'), [PLUG]: 'off', 'device_tracker.niro_location': 'not_home' };
-      const { service } = setup(states, null, {}, auto);
+      const states = { ...base('disconnected'), [PLUG]: 'off', 'device_tracker.niro_location': 'not_home', 'zone.home': 'zoning' };
+      const { service } = setup(states, null, { 'device_tracker.niro_location': { latitude: 52.1, longitude: 5.1 }, 'zone.home': { latitude: 52.0, longitude: 5.0 } }, auto);
       const t0 = new Date('2026-12-23T16:00:00Z');
       await service.tick(HH, t0);
       states['sensor.zaptec_lader_opladermodus'] = 'connected_requesting';
@@ -436,9 +442,9 @@ describe('LaadService', () => {
       expect((await service.view(HH)).car).toBe('twingo');
     });
   
-    it('leaves the car as it was when the Kia sensor says nothing at home', async () => {
-      const states = { ...base('disconnected'), [PLUG]: 'unknown', 'device_tracker.niro_location': 'home' };
-      const { notes, service } = setup(states, null, {}, auto);
+    it('leaves the car as it was when the Kia sensor says nothing, even when its zone says not_home', async () => {
+      const states = { ...base('disconnected'), [PLUG]: 'unknown', 'device_tracker.niro_location': 'not_home', 'zone.home': 'zoning' };
+      const { notes, service } = setup(states, null, { 'device_tracker.niro_location': { latitude: 52.0003, longitude: 5.0002 }, 'zone.home': { latitude: 52.0, longitude: 5.0 } }, auto);
       const t0 = new Date('2026-12-23T16:00:00Z');
       await service.choose(HH, { car: 'kia' }, t0);
       states['sensor.zaptec_lader_opladermodus'] = 'connected_requesting';
@@ -448,6 +454,18 @@ describe('LaadService', () => {
       expect(view.car).toBe('kia');
       expect(view.carDetected).toBe(false);
       expect(notes.at(-1)).toMatch(/^Kia Niro aangesloten:/);
+    });
+  
+    it('takes the Kia when it reports charging while the cable sensor says nothing', async () => {
+      const states = { ...base('disconnected'), [PLUG]: 'unknown', 'binary_sensor.niro_ev_battery_charge': 'off' };
+      const { service } = setup(states, null, {}, auto);
+      const t0 = new Date('2026-12-23T16:00:00Z');
+      await service.tick(HH, t0);
+      states['sensor.zaptec_lader_opladermodus'] = 'connected_charging';
+      states['binary_sensor.niro_ev_battery_charge'] = 'on';
+      lastChanged['binary_sensor.niro_ev_battery_charge'] = new Date(t0.getTime() + 30_000).toISOString();
+      await service.tick(HH, new Date(t0.getTime() + 60_000));
+      expect((await service.view(HH)).car).toBe('kia');
     });
   });
 });

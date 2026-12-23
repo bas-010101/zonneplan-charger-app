@@ -345,10 +345,11 @@ export class LaadService {
     try {
       const e = settings.entities;
       const plugCars = settings.autoDetectCar ? settings.cars.filter((c) => c.plugEntity) : [];
-      const plugStates = await Promise.all(plugCars.map((c) => ha.getState(c.plugEntity!).catch(() => null)));
-      const locationStates = await Promise.all(
-        plugCars.map((c) => (c.locationEntity ? ha.getState(c.locationEntity).catch(() => null) : Promise.resolve(null)))
+      const optional = (id?: string) => (id ? ha.getState(id).catch(() => null) : Promise.resolve(null));
+      const plugInfo = await Promise.all(
+        plugCars.map((c) => Promise.all([optional(c.plugEntity), optional(c.chargingEntity), optional(c.locationEntity)]))
       );
+      const homeZone = plugCars.length > 0 ? await optional('zone.home') : null;
       const [mode, power, energy, imp, exp, infoState, soc, fcToday, fcTomorrow] = await Promise.all([
         ha.getState(e.chargerMode),
         ha.getState(e.chargePower),
@@ -371,13 +372,16 @@ export class LaadService {
         socUpdatedAt: soc?.last_updated ?? null,
         carPlugs: Object.fromEntries(
           plugCars.flatMap((c, i) => {
-            const st = plugStates[i];
-            // Known to be somewhere else (not_home or another zone): its cable is in another charger
-            const loc = locationStates[i]?.state;
-            const away = loc !== undefined && !['home', 'unknown', 'unavailable'].includes(loc);
-            // A sensor that says nothing (unknown) leaves the car open, unless the car is away
-            if (!st || ['unknown', 'unavailable'].includes(st.state)) return away ? [[c.id, { on: false, changedAt: null, away }]] : [];
-            return [[c.id, { on: st.state === 'on', changedAt: st.last_changed ?? null, away }]];
+            const [plug, chargingState, location] = plugInfo[i];
+            // Its GPS far from home: its cable is in another charger. The zone name is not used: it can be wrong or old
+            const distance = distanceM(location?.attributes, homeZone?.attributes);
+            const away = distance !== null && distance > settings.homeRadiusM;
+            // Cable in, or charging: either says the car is at a charger
+            const signs = [plug, chargingState].filter((s): s is HaState => s?.state === 'on');
+            const changedAt = signs.map((s) => s.last_changed ?? '').sort().at(-1) || null;
+            const off = plug?.state === 'off';
+            if (signs.length === 0 && !off && !away) return []; // nothing known: leaves the car open
+            return [[c.id, { on: signs.length > 0, changedAt, away, off }]];
           })
         ),
         ...(() => {
@@ -512,7 +516,7 @@ export class LaadService {
       await this.notifySafely(
         apiKeyHash,
         `Het is de ${car.name}`,
-        `Home Assistant meldt dat de ${car.name} aan de lader hangt. ${modeName(sessie.mode, sessie.readyTime)}. ${sessie.lastReason ?? ''}`.trim(),
+        `${car.plugEntity ? `Home Assistant meldt dat de ${car.name} aan de lader hangt.` : `Geen andere auto meldt een laadkabel, dus het is de ${car.name}.`} ${modeName(sessie.mode, sessie.readyTime)}. ${sessie.lastReason ?? ''}`.trim(),
         undefined,
         { actions: this.actionsFor(sessie), actionToken: sessie.actionToken ?? newActionToken(apiKeyHash) }
       );
@@ -657,10 +661,12 @@ export class LaadService {
       return plugged;
     }
     if (sinceStart < settings.carDetectWaitMs || sessie.carDetected) return null;
-    // Only when every car with a plug sensor said "no cable" (or is away) is it the car without one
-    if (settings.cars.some((c) => c.plugEntity && !readings.carPlugs?.[c.id])) return null;
+    // Only when every car with a plug sensor clearly said "no cable" or is far from home is it the car without one
+    if (settings.cars.some((c) => c.plugEntity && !(readings.carPlugs?.[c.id]?.off || readings.carPlugs?.[c.id]?.away))) return null;
     const others = settings.cars.filter((c) => !c.plugEntity);
-    return others.length === 1 ? others[0] : null;
+    if (others.length !== 1) return null;
+    if (others[0].id !== sessie.car && sessie.pluggedInNotified) sessie.carCorrected = true;
+    return others[0];
   }
 
   private switchCar(sessie: LaadSessie, id: CarId) {
@@ -995,6 +1001,16 @@ export class LaadService {
     this.queue = run.catch(() => undefined);
     return run;
   }
+}
+
+/** Metres between two HA states' latitude/longitude attributes; null when either has none */
+function distanceM(a?: Record<string, any>, b?: Record<string, any>): number | null {
+  const lat1 = Number(a?.latitude), lon1 = Number(a?.longitude), lat2 = Number(b?.latitude), lon2 = Number(b?.longitude);
+  if (![lat1, lon1, lat2, lon2].every(Number.isFinite) || a?.latitude === undefined || b?.latitude === undefined) return null;
+  const rad = Math.PI / 180;
+  const x = (lon2 - lon1) * rad * Math.cos(((lat1 + lat2) / 2) * rad);
+  const y = (lat2 - lat1) * rad;
+  return Math.sqrt(x * x + y * y) * 6_371_000;
 }
 
 function newActionToken(apiKeyHash: string): string {

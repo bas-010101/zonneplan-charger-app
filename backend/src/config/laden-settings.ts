@@ -21,6 +21,8 @@ export interface CarConfig {
   plugEntity?: string;
   /** HA device tracker of the car: a cable plugged in while the car is not home is another charger */
   locationEntity?: string;
+  /** HA binary sensor that is on while the car charges (a second sign that it is at the charger) */
+  chargingEntity?: string;
   /** The car always charges to full; no percentage to choose */
   alwaysFull: boolean;
 }
@@ -79,6 +81,8 @@ export interface LadenSettings {
   /** How long to wait for a car's plug sensor after plug-in before deciding, and how long a late report may still correct it */
   carDetectWaitMs: number;
   carDetectCorrectMs: number;
+  /** A car whose GPS is further than this from zone.home is not at the home charger */
+  homeRadiusM: number;
   /** Energy tax excl. VAT (€/kWh) and the VAT factor: fed-back sun earns price / VAT minus the tax */
   energyTaxEur: number;
   vatFactor: number;
@@ -149,6 +153,7 @@ export function loadLadenSettings(env: NodeJS.ProcessEnv): { laden: LadenSetting
     autoDetectCar: value('AUTO_DETECT_CAR') !== 'false',
     carDetectWaitMs: number('CAR_DETECT_WAIT_MINUTES', 2, 0, 30) * 60_000,
     carDetectCorrectMs: number('CAR_DETECT_CORRECT_MINUTES', 30, 0, 240) * 60_000,
+    homeRadiusM: number('HOME_RADIUS_M', 500, 50, 50_000),
     energyTaxEur: number('ENERGY_TAX_EUR', 0.09161, 0, 1),
     vatFactor: 1 + number('VAT_PCT', 21, 0, 50) / 100,
     solarForecastFactor: number('SOLAR_FORECAST_FACTOR', 0.8, 0.1, 1.5),
@@ -171,6 +176,7 @@ export function loadLadenSettings(env: NodeJS.ProcessEnv): { laden: LadenSetting
         socEntity: value('KIA_SOC_ENTITY') ?? 'sensor.niro_ev_battery_level',
         plugEntity: value('KIA_PLUG_ENTITY') ?? 'binary_sensor.niro_ev_battery_plug',
         locationEntity: value('KIA_LOCATION_ENTITY') ?? 'device_tracker.niro_location',
+        chargingEntity: value('KIA_CHARGING_ENTITY') ?? 'binary_sensor.niro_ev_battery_charge',
         alwaysFull: false
       }
     ]

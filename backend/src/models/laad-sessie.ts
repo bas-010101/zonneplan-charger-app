@@ -18,7 +18,7 @@ export interface LaadReadings {
   /** When Home Assistant last got a state of charge from the car */
   socUpdatedAt?: string | null;
   /** Plug sensors of the cars that have one: on/off and when that last changed */
-  carPlugs?: Partial<Record<CarId, { on: boolean; changedAt: string | null; away?: boolean }>>;
+  carPlugs?: Partial<Record<CarId, { on: boolean; changedAt: string | null; away?: boolean; off?: boolean }>>;
 }
 
 /**
